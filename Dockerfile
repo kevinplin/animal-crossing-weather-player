@@ -4,6 +4,10 @@ FROM nginx:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY index.html /usr/share/nginx/html/index.html
 
+# Uploaded files (for example from a NAS) can arrive readable only by their owner.
+# Make them world-readable so nginx's worker process can serve them (avoids 403 Forbidden).
+RUN chmod 644 /etc/nginx/conf.d/default.conf /usr/share/nginx/html/index.html
+
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
