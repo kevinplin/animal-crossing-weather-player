@@ -41,11 +41,11 @@ Then open http://localhost:4664. To change the port, edit the left number in `po
 Without Compose:
 
 ```bash
-docker build -t ac-weather-player .
+docker build -t animal-crossing-weather-player .
 ```
 
 ```bash
-docker run -d --name ac-weather-player -p 4664:80 --restart unless-stopped ac-weather-player
+docker run -d --name animal-crossing-weather-player -p 4664:80 --restart unless-stopped animal-crossing-weather-player
 ```
 
 ### docker-compose.yml
@@ -54,10 +54,10 @@ The same file, if you'd rather paste it somewhere else (keep it next to `Dockerf
 
 ```yaml
 services:
-  weather-player:
+  animal-crossing-weather-player:
     build: .
-    image: ac-weather-player:latest
-    container_name: ac-weather-player
+    image: animal-crossing-weather-player:latest
+    container_name: animal-crossing-weather-player
     ports:
       - "4664:80"
     restart: unless-stopped

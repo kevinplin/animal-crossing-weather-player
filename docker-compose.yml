@@ -1,8 +1,8 @@
 services:
-  weather-player:
+  animal-crossing-weather-player:
     build: .
-    image: ac-weather-player:latest
-    container_name: ac-weather-player
+    image: animal-crossing-weather-player:latest
+    container_name: animal-crossing-weather-player
     ports:
       - "4664:80"
     restart: unless-stopped
