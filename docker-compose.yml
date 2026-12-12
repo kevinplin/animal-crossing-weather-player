@@ -6,4 +6,10 @@ services:
     container_name: animal-crossing-weather-player
     ports:
       - "4664:80"
+    volumes:
+      # Your music folder (left side) is shown to the app as /music (read-only).
+      # ./music is a "music" folder next to this file. To use a folder elsewhere
+      # on the NAS, put its full path on the left, for example:
+      #   - "/volume1/Music/Animal Crossing:/music:ro"
+      - "./music:/music:ro"
     restart: unless-stopped

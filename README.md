@@ -7,6 +7,7 @@ Everything is in one file, `index.html` (HTML, CSS, JS and an inlined copy of ho
 ## Features
 
 - Add MP3, WAV, OGG or FLAC files with the **Add music** button or by dropping them onto the page.
+- Or point the Docker container at a music folder on your NAS or computer. Every browser that opens the app sees those songs, with nothing to upload.
 - **Hourly mode** picks the song for the current hour and weather, loops it, and crossfades to the next song when the hour or the weather changes.
 - **Playlist mode** plays your list in order, with shuffle and repeat (off / all / one).
 - Live weather from [open-meteo.com](https://open-meteo.com) (no API key). Set the location with your device location or a town search. The **Live / Sunny / Rainy / Snowy** switch lets you force a weather.
@@ -45,8 +46,18 @@ docker build -t animal-crossing-weather-player .
 ```
 
 ```bash
-docker run -d --name animal-crossing-weather-player -p 4664:80 --restart unless-stopped animal-crossing-weather-player
+docker run -d --name animal-crossing-weather-player -p 4664:80 -v "/path/to/music:/music:ro" --restart unless-stopped animal-crossing-weather-player
 ```
+
+### Music folder
+
+The container serves whatever folder you mount at `/music`. The app reads it when the page opens, every 30 minutes, and when you press **Rescan** in the Music list. Subfolders are included, and the same file-name rules apply.
+
+- By default `docker-compose.yml` mounts `./music`, a `music` folder next to the compose file. Put your songs there.
+- To use a folder somewhere else, change the left side of the `volumes` line to its full path, for example `"/volume1/Music/Animal Crossing:/music:ro"`.
+- `:ro` mounts it read-only. The app can't change or delete your files.
+- Folder songs show a **Folder** badge in the list. To remove one, delete or move the file, then press **Rescan**. Hour and weather changes you make with the tag button are saved in the browser.
+- nginx runs as root inside the container so it can read NAS folders that only their owner can read. The mount is read-only.
 
 ### docker-compose.yml
 
@@ -61,13 +72,19 @@ services:
     container_name: animal-crossing-weather-player
     ports:
       - "4664:80"
+    volumes:
+      # Your music folder (left side) is shown to the app as /music (read-only).
+      # ./music is a "music" folder next to this file. To use a folder elsewhere
+      # on the NAS, put its full path on the left, for example:
+      #   - "/volume1/Music/Animal Crossing:/music:ro"
+      - "./music:/music:ro"
     restart: unless-stopped
 ```
 
 ## Notes
 
 - **Location on other devices.** Browsers share your device location only on `https://` or `localhost`. If you open the app over your home network (for example `http://192.168.1.20:4664`), use the town search instead, or put the container behind an HTTPS reverse proxy.
-- **Songs are kept per browser.** IndexedDB storage belongs to one browser on one device. A phone and a laptop each need the songs added once.
+- **Added songs are kept per browser.** Songs added with **Add music** live in that browser's storage (IndexedDB), so each device needs them added once. Songs in the music folder work on every device.
 - Weather updates every 15 minutes and when you come back to the tab.
 
 ## Licence

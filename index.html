@@ -190,6 +190,13 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(.95); }
 .library-head h2 { margin: 0; font-size: 1.15rem; }
 .library-head .count { color: var(--muted); font-weight: 700; font-size: .85rem; margin-left: 6px; }
 .library-actions { display: flex; gap: 8px; }
+.folder-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 18px 10px; padding: 8px 8px 8px 14px; border-radius: 14px;
+  background: var(--sky-soft); color: var(--sky-dark); font-weight: 700; font-size: .85rem;
+}
+.folder-status .btn { padding: 5px 12px; font-size: .8rem; }
+.src-badge { display: inline-block; background: var(--sky-soft); color: var(--sky-dark); border-radius: 6px; padding: 0 6px; margin-right: 4px; font-size: .7rem; }
 .list { list-style: none; margin: 0; padding: 0 10px 14px; overflow-y: auto; flex: 1; }
 .row {
   display: grid; grid-template-columns: 20px 48px 1fr auto auto; align-items: center; gap: 10px;
@@ -369,10 +376,14 @@ dialog p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
           </button>
         </div>
       </div>
+      <div class="folder-status" id="folderStatus" hidden>
+        <span id="folderText">Music folder</span>
+        <button class="btn" id="rescanBtn" type="button" title="Look for new or removed songs in the music folder">Rescan</button>
+      </div>
       <div class="empty" id="emptyState">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         <h3>Drop your songs here</h3>
-        <p>MP3, WAV, OGG or FLAC. Name files like <code>3 PM (Rainy).mp3</code> or <code>17h snowy.flac</code> and they'll play at that hour and weather. Songs without a time play any time.</p>
+        <p>MP3, WAV, OGG or FLAC. Name files like <code>3 PM (Rainy).mp3</code> or <code>17h snowy.flac</code> and they'll play at that hour and weather. Songs without a time play any time. You can also connect a music folder on your NAS (see the README).</p>
         <button class="btn btn-primary" id="addBtn2" type="button">Choose files</button>
       </div>
       <ul class="list" id="list"></ul>
@@ -493,6 +504,9 @@ const state = {
   lastPosition: 0,
   editingId: null,
   storageOk: true,
+  serverTags: {},        // hour/weather edits for music-folder songs, keyed by path
+  savedOrder: [],        // playlist order from the last visit (track ids)
+  server: { available: false, scanning: false, count: 0 },
 };
 
 function loadSettings() {
@@ -509,6 +523,8 @@ function loadSettings() {
     if (['', ...WEATHER_KINDS].includes(s.weatherOverride)) state.weatherOverride = s.weatherOverride;
     state.lastTrackId = s.lastTrackId || null;
     state.lastPosition = +s.lastPosition || 0;
+    if (s.serverTags && typeof s.serverTags === 'object') state.serverTags = s.serverTags;
+    if (Array.isArray(s.order)) state.savedOrder = s.order;
     return s;
   } catch (e) {
     console.warn('Could not read saved settings', e);
@@ -519,10 +535,11 @@ function loadSettings() {
 function saveSettings() {
   try {
     const pos = state.howl ? (+state.howl.seek() || 0) : state.lastPosition;
+    if (state.tracks.length) state.savedOrder = state.tracks.map(t => t.id);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       volume: state.volume, muted: state.muted, shuffle: state.shuffle, repeat: state.repeat,
       mode: state.mode, location: state.location, weatherOverride: state.weatherOverride,
-      order: state.tracks.map(t => t.id),
+      order: state.savedOrder, serverTags: state.serverTags,
       lastTrackId: state.currentId, lastPosition: pos,
     }));
   } catch (e) {
@@ -879,6 +896,144 @@ async function searchCity(q) {
   } catch (e) {
     status.textContent = 'Search failed. Check your internet connection.';
   }
+}
+
+/* =====================================================================
+   7b. MUSIC FOLDER: songs in the folder mounted at /music in the Docker
+       image. nginx lists folders as JSON; the page walks them, adds every
+       supported file and reads tags with small HTTP range requests.
+   ===================================================================== */
+const MUSIC_BASE = 'music/';
+const SKIP_ENTRY = /^(\.|@eaDir$|#recycle$|\$RECYCLE)/i; // hidden + NAS system folders
+const MAX_FOLDER_SONGS = 3000;
+
+// Lets readMetadata() read a song on the server as if it were a local File.
+class RemoteFile {
+  constructor(url, size, name) { this.url = url; this.size = size; this.name = name; }
+  slice(start, end) {
+    const { url, size } = this;
+    return {
+      arrayBuffer: async () => {
+        const stop = end == null ? size : (size ? Math.min(end, size) : end);
+        const last = stop - 1;
+        if (!(last >= start)) return new ArrayBuffer(0);
+        const res = await fetch(url, { headers: { Range: `bytes=${start}-${last}` } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const buf = await res.arrayBuffer();
+        return res.status === 206 ? buf : buf.slice(start, last + 1); // server ignored the range
+      },
+    };
+  }
+}
+
+const musicUrl = (path) => MUSIC_BASE + path.split('/').map(encodeURIComponent).join('/');
+
+async function listMusicDir(rel) {
+  const res = await fetch(musicUrl(rel), { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!(res.headers.get('content-type') || '').includes('json')) throw new Error('No folder listing');
+  return res.json();
+}
+
+function applySavedOrder() {
+  const order = state.savedOrder;
+  if (!order.length) return;
+  const pos = new Map(order.map((id, i) => [id, i]));
+  state.tracks.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
+}
+
+// Read title / artist / album art of folder songs in the background, 3 at a time.
+const metaQueue = [];
+let metaWorkers = 0;
+const renderListSoon = debounce(() => renderList(), 250);
+function pumpMeta() {
+  while (metaWorkers < 3 && metaQueue.length) {
+    const t = metaQueue.shift();
+    metaWorkers++;
+    readMetadata(new RemoteFile(t.url, t.size, t.name)).then((meta) => {
+      if (!byId(t.id)) return;
+      if (meta.title) t.title = meta.title;
+      if (meta.artist) t.artist = meta.artist;
+      if (meta.artBlob) { t.artBlob = meta.artBlob; t.artUrl = URL.createObjectURL(meta.artBlob); }
+      if (meta.title || meta.artist || meta.artBlob) {
+        renderListSoon();
+        if (t.id === state.currentId) { renderNowPlaying(); updateMediaSession(); }
+      }
+    }).finally(() => { metaWorkers--; pumpMeta(); });
+  }
+}
+
+async function scanMusicFolder({ announce = false } = {}) {
+  if (location.protocol === 'file:' || state.server.scanning) return;
+  state.server.scanning = true;
+  renderFolderStatus();
+  const found = [];
+  try {
+    const walk = async (rel, depth) => {
+      const entries = await listMusicDir(rel);
+      for (const e of entries) {
+        if (found.length >= MAX_FOLDER_SONGS) return;
+        if (!e || SKIP_ENTRY.test(e.name)) continue;
+        const path = rel + e.name;
+        if (e.type === 'directory') {
+          if (depth < 6) await walk(path + '/', depth + 1);
+        } else if (e.type === 'file') {
+          const format = FORMATS[(e.name.split('.').pop() || '').toLowerCase()];
+          if (format && Howler.codecs(format)) found.push({ path, name: e.name, size: e.size || 0, format });
+        }
+      }
+    };
+    await walk('', 0);
+    state.server.available = true;
+  } catch (e) {
+    // No folder mounted, page opened from disk, or an older image: just skip.
+    state.server.available = false;
+    state.server.scanning = false;
+    renderFolderStatus();
+    if (announce) toast('Couldn\u2019t read the music folder. Check the volume in docker-compose.yml.', 'error');
+    return;
+  }
+
+  // Merge with what's already in the list (keeps tags already read and play state)
+  const existing = new Map(state.tracks.filter(t => t.source === 'server').map(t => [t.path, t]));
+  const seen = new Set();
+  let added = 0, removed = 0;
+  for (const f of found) {
+    seen.add(f.path);
+    if (existing.has(f.path)) continue;
+    const tags = state.serverTags[f.path] || parseNameTags(f.name);
+    const t = {
+      id: 'srv:' + f.path, source: 'server', path: f.path, size: f.size, name: f.name, format: f.format,
+      url: musicUrl(f.path), blob: null, title: '', artist: '', artBlob: null, artUrl: null,
+      hour: tags.hour ?? null, weather: tags.weather || null, broken: false, error: null,
+    };
+    state.tracks.push(t);
+    metaQueue.push(t);
+    added++;
+  }
+  for (const [path, t] of existing) if (!seen.has(path)) { removeTrack(t.id); removed++; }
+  state.server.count = found.length;
+  state.server.scanning = false;
+  if (added) applySavedOrder();
+  renderFolderStatus();
+  renderList();
+  if (added && state.contextKey) checkContext(true);
+  if (announce) {
+    const bits = [`${found.length} song${found.length === 1 ? '' : 's'}`];
+    if (added) bits.push(`${added} new`);
+    if (removed) bits.push(`${removed} removed`);
+    toast(`Music folder: ${bits.join(', ')}`, 'ok');
+  }
+  pumpMeta();
+}
+
+function renderFolderStatus() {
+  const box = $('#folderStatus');
+  const { available, scanning, count } = state.server;
+  box.hidden = !available && !scanning;
+  $('#folderText').textContent = scanning ? 'Reading music folder\u2026' :
+    `Music folder \u00B7 ${count} song${count === 1 ? '' : 's'}`;
+  $('#rescanBtn').disabled = scanning;
 }
 
 /* =====================================================================
@@ -1253,7 +1408,7 @@ function renderList() {
   const n = state.tracks.length;
   $('#trackCount').textContent = n ? `(${n})` : '';
   $('#emptyState').hidden = n > 0;
-  $('#clearBtn').hidden = n === 0;
+  $('#clearBtn').hidden = !state.tracks.some(t => t.source !== 'server');
   list.innerHTML = '';
   const ctx = currentContext();
   state.tracks.forEach((t) => {
@@ -1272,16 +1427,24 @@ function renderList() {
     title.append(displayTitle(t));
     const sub = el('div', { className: 'row-sub' });
     if (t.error) sub.append(el('span', { className: 'err', textContent: t.error }));
-    else sub.textContent = [t.artist, t.format.toUpperCase()].filter(Boolean).join(' · ');
+    else {
+      if (t.source === 'server') sub.append(el('span', { className: 'src-badge', textContent: 'Folder' }));
+      sub.append([t.artist, t.format.toUpperCase()].filter(Boolean).join(' \u00B7 '));
+    }
     text.append(title, sub);
 
     const tag = el('button', { type: 'button', className: 'tag-btn' + (t.hour == null && !t.weather ? ' any' : ''), textContent: tagLabel(t), title: 'Change when this song plays' });
     if (t.hour === ctx.hour) tag.style.outline = '2px solid var(--leaf)';
     tag.addEventListener('click', (e) => { e.stopPropagation(); state.editingId = state.editingId === t.id ? null : t.id; renderList(); });
 
-    const rm = el('button', { type: 'button', className: 'icon-btn remove-btn' }); rm.innerHTML = ICONS.x;
-    rm.setAttribute('aria-label', `Remove ${displayTitle(t)}`);
-    rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(t.id); });
+    let rm;
+    if (t.source === 'server') {
+      rm = el('span', { className: 'remove-btn', title: 'From the music folder' }); // remove it from the folder instead
+    } else {
+      rm = el('button', { type: 'button', className: 'icon-btn remove-btn' }); rm.innerHTML = ICONS.x;
+      rm.setAttribute('aria-label', `Remove ${displayTitle(t)}`);
+      rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(t.id); });
+    }
 
     li.append(handle, thumb, text, tag, rm);
     if (state.editingId === t.id) li.append(tagEditor(t));
@@ -1321,7 +1484,8 @@ function tagEditor(t) {
   const onChange = () => {
     t.hour = hourSel.value === '' ? null : +hourSel.value;
     t.weather = wSel.value || null;
-    DB.put(t);
+    if (t.source === 'server') { state.serverTags[t.path] = { hour: t.hour, weather: t.weather }; saveSoon(); }
+    else DB.put(t);
     checkContext(true); // re-evaluate what should be playing
     renderList();
   };
@@ -1359,10 +1523,19 @@ function removeTrack(id) {
 }
 
 async function clearAll() {
-  if (!confirm('Remove all songs from the player? Your files on disk are not touched.')) return;
-  if (state.howl) { state.howl.stop(); state.howl.unload(); }
-  state.tracks.forEach(t => { URL.revokeObjectURL(t.url); if (t.artUrl) URL.revokeObjectURL(t.artUrl); });
-  state.tracks = []; state.howl = null; state.currentId = null; state.playing = false; state.history = [];
+  const local = state.tracks.filter(t => t.source !== 'server');
+  if (!local.length) return;
+  const keep = state.tracks.length - local.length;
+  if (!confirm(`Remove the ${local.length} song${local.length === 1 ? '' : 's'} you added here?` +
+    (keep ? ' Songs from the music folder stay.' : '') + ' Your files on disk are not touched.')) return;
+  const cur = byId(state.currentId);
+  if (cur && cur.source !== 'server') {
+    if (state.howl) { state.howl.stop(); state.howl.unload(); }
+    state.howl = null; state.currentId = null; state.playing = false;
+  }
+  local.forEach(t => { URL.revokeObjectURL(t.url); if (t.artUrl) URL.revokeObjectURL(t.artUrl); });
+  state.tracks = state.tracks.filter(t => t.source === 'server');
+  state.history = [];
   await DB.clear();
   renderList(); renderNowPlaying(); updateMediaSession(); saveSoon();
 }
@@ -1531,6 +1704,7 @@ function wireUI() {
   $('#emptyState').addEventListener('click', (e) => { if (e.target === $('#emptyState')) pick(); });
   input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
   $('#clearBtn').addEventListener('click', clearAll);
+  $('#rescanBtn').addEventListener('click', () => scanMusicFolder({ announce: true }));
 
   const dlg = $('#locDialog');
   const openLoc = () => { $('#locStatus').textContent = ''; $('#cityResults').innerHTML = ''; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); setTimeout(() => $('#cityInput').focus(), 50); };
@@ -1597,6 +1771,9 @@ async function init() {
   requestAnimationFrame(frame);
 
   await restoreLibrary(saved.order);
+  await scanMusicFolder();
+  applySavedOrder();
+  setInterval(() => scanMusicFolder(), 30 * 60 * 1000); // pick up new songs every 30 minutes
   // Cue the last song (and position) if it still fits; otherwise the best song for now.
   if (state.tracks.length) {
     let id = null, pos = 0;
