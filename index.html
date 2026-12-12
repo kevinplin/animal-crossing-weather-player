@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFBF0">
+<title>Animal Crossing Weather Player</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6C16 14 10 30 14 46c2 8 10 12 18 12s16-4 18-12C54 30 48 14 32 6z' fill='%235BB56A'/%3E%3Cpath d='M32 14v42' stroke='%233E9A52' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* =====================================================================
+   1. DESIGN TOKENS
+   Light theme with soft island colours: leaf green, sky blue, sunny
+   yellow, sand and bark brown. Only system fonts (no external fonts).
+   ===================================================================== */
+:root {
+  --leaf: #5BB56A;
+  --leaf-dark: #3E9A52;
+  --leaf-soft: #E5F5E3;
+  --sky: #7CCBEB;
+  --sky-dark: #3FA5CF;
+  --sky-soft: #E6F6FC;
+  --sun: #F6C945;
+  --sun-soft: #FFF4CC;
+  --peach: #F8B88B;
+  --cream: #FFFBF0;
+  --sand: #F4E9D2;
+  --line: #EDE3CF;
+  --bark: #7A5C3E;
+  --ink: #4A3B2C;
+  --muted: #8C7B68;
+  --card: #FFFFFF;
+  --danger: #E0736A;
+  --radius: 24px;
+  --radius-sm: 14px;
+  --shadow: 0 4px 0 rgba(122, 92, 62, .07), 0 14px 34px rgba(122, 92, 62, .08);
+  --ease: cubic-bezier(.34, 1.4, .64, 1);
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* =====================================================================
+   2. BASE
+   ===================================================================== */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background-color: var(--cream);
+  background-image: radial-gradient(rgba(91, 181, 106, .10) 1.5px, transparent 1.6px);
+  background-size: 22px 22px;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; border-radius: 10px; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* =====================================================================
+   3. LAYOUT (mobile first: stacked; desktop: playlist beside player)
+   ===================================================================== */
+.app { max-width: 1120px; margin: 0 auto; padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; letter-spacing: .2px; }
+.brand svg { width: 30px; height: 30px; }
+.brand small { display: block; font-weight: 600; font-size: .75rem; color: var(--muted); }
+.layout { display: grid; gap: 18px; grid-template-columns: 1fr; }
+@media (min-width: 880px) {
+  .layout { grid-template-columns: minmax(360px, 440px) 1fr; align-items: start; }
+  .library { position: sticky; top: 16px; max-height: calc(100vh - 32px); }
+}
+.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid var(--line); }
+
+/* =====================================================================
+   4. BUTTONS & CONTROLS
+   ===================================================================== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 2px solid var(--line); background: var(--card); border-radius: 999px;
+  padding: 9px 16px; font-weight: 700; font-size: .92rem;
+  transition: transform .18s var(--ease), background .15s, border-color .15s, box-shadow .15s;
+}
+.btn:hover { transform: translateY(-2px); border-color: var(--leaf); box-shadow: 0 4px 0 rgba(62, 154, 82, .15); }
+.btn:active { transform: translateY(1px) scale(.97); box-shadow: none; }
+.btn svg { width: 18px; height: 18px; }
+.btn-primary { background: var(--leaf); border-color: var(--leaf-dark); color: #fff; }
+.btn-primary:hover { background: var(--leaf-dark); }
+.btn-ghost { border-color: transparent; background: transparent; }
+.btn-ghost:hover { background: var(--leaf-soft); border-color: transparent; box-shadow: none; }
+
+.icon-btn {
+  width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent;
+  display: inline-grid; place-items: center; color: var(--bark);
+  transition: transform .18s var(--ease), background .15s, color .15s;
+}
+.icon-btn svg { width: 22px; height: 22px; }
+.icon-btn:hover { background: var(--sand); transform: scale(1.08); }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn[aria-pressed="true"] { color: var(--leaf-dark); background: var(--leaf-soft); }
+.icon-btn:disabled { opacity: .35; pointer-events: none; }
+
+.play-btn {
+  width: 76px; height: 76px; border-radius: 50%; border: none;
+  background: var(--leaf); color: #fff; display: grid; place-items: center;
+  box-shadow: 0 6px 0 var(--leaf-dark), 0 12px 24px rgba(62, 154, 82, .3);
+  transition: transform .2s var(--ease), box-shadow .2s, background .15s;
+}
+.play-btn svg { width: 34px; height: 34px; }
+.play-btn:hover { transform: translateY(-2px) scale(1.04); background: #63c072; }
+.play-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--leaf-dark), 0 6px 12px rgba(62, 154, 82, .25); }
+
+.segmented { display: inline-flex; background: var(--sand); border-radius: 999px; padding: 4px; gap: 2px; }
+.segmented button {
+  border: none; background: transparent; border-radius: 999px; padding: 6px 12px;
+  font-weight: 700; font-size: .82rem; color: var(--muted);
+  transition: background .15s, color .15s, transform .15s var(--ease);
+}
+.segmented button:hover { color: var(--ink); }
+.segmented button[aria-pressed="true"] { background: var(--card); color: var(--leaf-dark); box-shadow: 0 2px 0 rgba(122, 92, 62, .1); }
+.segmented.small button { padding: 4px 10px; font-size: .75rem; }
+
+/* Range sliders (volume + progress) */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer;
+  --pct: 50%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 99px;
+  background: linear-gradient(to right, var(--leaf) var(--pct), var(--sand) var(--pct));
+}
+input[type="range"]::-moz-range-track { height: 8px; border-radius: 99px; background: var(--sand); }
+input[type="range"]::-moz-range-progress { height: 8px; border-radius: 99px; background: var(--leaf); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; margin-top: -6px; border-radius: 50%;
+  background: #fff; border: 3px solid var(--leaf); transition: transform .15s var(--ease);
+}
+input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--leaf); }
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); }
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(.95); }
+
+/* =====================================================================
+   5. PLAYER CARD
+   ===================================================================== */
+.player { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.status-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; }
+.clock-time { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.clock-time .ampm { font-size: 1rem; font-weight: 800; color: var(--muted); margin-left: 4px; }
+.clock-date { color: var(--muted); font-weight: 600; margin-top: 6px; font-size: .9rem; }
+
+.weather {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  background: var(--sky-soft); border: 2px solid transparent; border-radius: 18px; padding: 8px 12px 8px 8px;
+  transition: transform .18s var(--ease), border-color .15s;
+}
+.weather:hover { transform: translateY(-2px); border-color: var(--sky); }
+.weather-icon { width: 42px; height: 42px; }
+.weather-temp { font-weight: 800; font-size: 1.15rem; line-height: 1.1; }
+.weather-desc { font-size: .78rem; color: var(--muted); font-weight: 600; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.art-wrap { position: relative; border-radius: 20px; overflow: hidden; background: var(--sand); aspect-ratio: 1 / 1; }
+.art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .4s; }
+.art-wrap img.fading { opacity: 0; }
+.viz { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 26%; pointer-events: none; }
+
+.track-info { text-align: center; min-height: 64px; }
+.track-title { font-size: 1.3rem; font-weight: 800; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-artist { color: var(--muted); font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
+  background: var(--leaf-soft); color: var(--leaf-dark); font-weight: 700; font-size: .78rem;
+  padding: 4px 10px; border-radius: 999px;
+}
+.chip.warn { background: var(--sun-soft); color: #9A7414; }
+
+.progress { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.progress span:last-child { text-align: right; }
+
+.controls { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.volume { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; }
+.mode-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 2px dashed var(--line); padding-top: 14px; }
+.mode-row .toggles { display: flex; gap: 4px; }
+
+/* =====================================================================
+   6. LIBRARY / PLAYLIST
+   ===================================================================== */
+.library { display: flex; flex-direction: column; overflow: hidden; }
+.library-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 18px 12px; flex-wrap: wrap; }
+.library-head h2 { margin: 0; font-size: 1.15rem; }
+.library-head .count { color: var(--muted); font-weight: 700; font-size: .85rem; margin-left: 6px; }
+.library-actions { display: flex; gap: 8px; }
+.list { list-style: none; margin: 0; padding: 0 10px 14px; overflow-y: auto; flex: 1; }
+.row {
+  display: grid; grid-template-columns: 20px 48px 1fr auto auto; align-items: center; gap: 10px;
+  padding: 8px; border-radius: 16px; border: 2px solid transparent; cursor: pointer;
+  transition: background .15s, border-color .15s, transform .18s var(--ease);
+}
+.row:hover { background: var(--cream); transform: translateX(2px); }
+.row.active { background: var(--leaf-soft); border-color: rgba(91, 181, 106, .4); }
+.row.broken { opacity: .55; }
+.row.drag-over { border-color: var(--sky); border-style: dashed; }
+.row.dragging { opacity: .4; }
+.handle { color: #C9B99E; cursor: grab; display: grid; place-items: center; }
+.handle svg { width: 16px; height: 16px; }
+.thumb { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: var(--sand); display: block; }
+.row-text { min-width: 0; }
+.row-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: .78rem; color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub .err { color: var(--danger); }
+.tag-btn {
+  border: none; border-radius: 999px; padding: 4px 10px; font-size: .74rem; font-weight: 700;
+  background: var(--sky-soft); color: var(--sky-dark); white-space: nowrap;
+  transition: transform .15s var(--ease), background .15s;
+}
+.tag-btn:hover { background: #d3eff9; transform: scale(1.05); }
+.tag-btn.any { background: var(--sand); color: var(--muted); }
+.remove-btn { width: 34px; height: 34px; }
+.remove-btn svg { width: 16px; height: 16px; }
+.remove-btn:hover { color: var(--danger); background: #FBE7E4; }
+.tag-editor { grid-column: 2 / -1; display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 0 2px; cursor: default; }
+.tag-editor select { border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; background: var(--card); font-weight: 600; }
+.playing-bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.playing-bars i { width: 3px; background: var(--leaf); border-radius: 2px; animation: bounce 1s infinite ease-in-out; }
+.playing-bars i:nth-child(2) { animation-delay: -.3s; } .playing-bars i:nth-child(3) { animation-delay: -.6s; }
+.paused .playing-bars i { animation-play-state: paused; }
+@keyframes bounce { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+
+.empty {
+  margin: 4px 18px 20px; padding: 28px 20px; text-align: center; border: 3px dashed var(--line); border-radius: 20px;
+  color: var(--muted); transition: border-color .2s, background .2s;
+}
+.empty:hover { border-color: var(--leaf); background: var(--leaf-soft); }
+.empty svg { width: 56px; height: 56px; color: var(--leaf); }
+.empty h3 { color: var(--ink); margin: 8px 0 6px; }
+.empty p { margin: 0 auto 14px; max-width: 380px; font-size: .9rem; line-height: 1.45; }
+.empty code { background: var(--sand); padding: 1px 6px; border-radius: 6px; font-size: .85em; }
+
+/* =====================================================================
+   7. OVERLAYS: drop zone, toasts, location dialog
+   ===================================================================== */
+.drop-overlay {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  background: rgba(229, 245, 227, .92); border: 6px dashed var(--leaf); border-radius: 28px; margin: 10px;
+  font-size: 1.4rem; font-weight: 800; color: var(--leaf-dark);
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.drop-overlay.show { opacity: 1; }
+.toasts { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 420px); }
+.toast {
+  background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 16px; font-weight: 600; font-size: .9rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18); animation: toastIn .3s var(--ease);
+}
+.toast.error { background: #B9544B; }
+.toast.ok { background: var(--leaf-dark); }
+@keyframes toastIn { from { transform: translateY(16px); opacity: 0; } }
+
+dialog {
+  border: 2px solid var(--line); border-radius: var(--radius); padding: 22px; width: min(92vw, 420px);
+  color: var(--ink); background: var(--card); box-shadow: var(--shadow);
+}
+dialog::backdrop { background: rgba(74, 59, 44, .35); }
+dialog h3 { margin: 0 0 6px; }
+dialog p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+.search-row { display: flex; gap: 8px; margin-top: 12px; }
+.search-row input { flex: 1; min-width: 0; border: 2px solid var(--line); border-radius: 14px; padding: 9px 12px; }
+.search-row input:focus { border-color: var(--sky); outline: none; }
+.results { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.results button { width: 100%; text-align: left; border: 2px solid var(--line); background: var(--cream); border-radius: 12px; padding: 8px 12px; font-weight: 600; transition: border-color .15s, transform .15s var(--ease); }
+.results button:hover { border-color: var(--leaf); transform: translateX(3px); }
+.dialog-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; flex-wrap: wrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<!-- =====================================================================
+     MARKUP
+     ===================================================================== -->
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C16 14 10 30 14 46c2 8 10 12 18 12s16-4 18-12C54 30 48 14 32 6z" fill="#5BB56A"/><path d="M32 16v40" stroke="#3E9A52" stroke-width="4" stroke-linecap="round"/></svg>
+      <div>Weather Player<small>Songs for every hour</small></div>
+    </div>
+    <button class="btn btn-ghost" id="locationBtn" type="button" title="Change location">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <span id="locationName">Set location</span>
+    </button>
+  </header>
+
+  <main class="layout">
+    <!-- Player -->
+    <section class="player card" aria-label="Player">
+      <div class="status-row">
+        <div>
+          <div class="clock-time" id="clockTime">--:--</div>
+          <div class="clock-date" id="clockDate"></div>
+        </div>
+        <button class="weather" id="weatherBtn" type="button" title="Weather (tap to change location)">
+          <span class="weather-icon" id="weatherIcon" aria-hidden="true"></span>
+          <span>
+            <div class="weather-temp" id="weatherTemp">--</div>
+            <div class="weather-desc" id="weatherDesc">Set your location</div>
+          </span>
+        </button>
+      </div>
+
+      <div class="art-wrap">
+        <img id="art" alt="Album art">
+        <canvas class="viz" id="viz" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="track-info">
+        <h1 class="track-title" id="trackTitle">Nothing playing yet</h1>
+        <div class="track-artist" id="trackArtist">Add some music to get started</div>
+        <div id="contextChip"></div>
+      </div>
+
+      <div class="progress">
+        <span id="timeCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Seek">
+        <span id="timeDur">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous"></button>
+        <button class="play-btn" id="playBtn" type="button" aria-label="Play"></button>
+        <button class="icon-btn" id="nextBtn" type="button" aria-label="Next"></button>
+      </div>
+
+      <div class="volume">
+        <button class="icon-btn" id="muteBtn" type="button" aria-label="Mute"></button>
+        <input type="range" id="volume" min="0" max="100" value="70" aria-label="Volume">
+      </div>
+
+      <div class="mode-row">
+        <div class="segmented" role="group" aria-label="Play mode">
+          <button type="button" data-mode="auto" aria-pressed="true">Hourly</button>
+          <button type="button" data-mode="playlist" aria-pressed="false">Playlist</button>
+        </div>
+        <div class="toggles">
+          <button class="icon-btn" id="shuffleBtn" type="button" aria-label="Shuffle" aria-pressed="false"></button>
+          <button class="icon-btn" id="repeatBtn" type="button" aria-label="Repeat" aria-pressed="false"></button>
+        </div>
+      </div>
+      <div class="mode-row" style="border-top:none;padding-top:0">
+        <span style="font-size:.8rem;font-weight:700;color:var(--muted)">Weather for music</span>
+        <div class="segmented small" role="group" aria-label="Weather for music" id="weatherOverride">
+          <button type="button" data-w="" aria-pressed="true">Live</button>
+          <button type="button" data-w="sunny" aria-pressed="false">Sunny</button>
+          <button type="button" data-w="rainy" aria-pressed="false">Rainy</button>
+          <button type="button" data-w="snowy" aria-pressed="false">Snowy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Library / playlist -->
+    <aside class="library card" aria-label="Music library">
+      <div class="library-head">
+        <h2>Music<span class="count" id="trackCount"></span></h2>
+        <div class="library-actions">
+          <button class="btn btn-ghost" id="clearBtn" type="button" hidden>Clear</button>
+          <button class="btn btn-primary" id="addBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add music
+          </button>
+        </div>
+      </div>
+      <div class="empty" id="emptyState">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <h3>Drop your songs here</h3>
+        <p>MP3, WAV, OGG or FLAC. Name files like <code>3 PM (Rainy).mp3</code> or <code>17h snowy.flac</code> and they'll play at that hour and weather. Songs without a time play any time.</p>
+        <button class="btn btn-primary" id="addBtn2" type="button">Choose files</button>
+      </div>
+      <ul class="list" id="list"></ul>
+    </aside>
+  </main>
+</div>
+
+<input type="file" id="fileInput" accept=".mp3,.wav,.ogg,.oga,.flac,audio/mpeg,audio/wav,audio/ogg,audio/flac" multiple hidden>
+<div class="drop-overlay" id="dropOverlay">Drop to add music</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="locDialog" aria-labelledby="locTitle">
+  <h3 id="locTitle">Where are you?</h3>
+  <p>We use your location only to look up the local weather on open-meteo.com.</p>
+  <button class="btn btn-primary" id="geoBtn" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    Use my current location
+  </button>
+  <form class="search-row" id="citySearch">
+    <input type="search" id="cityInput" placeholder="…or search a town or city" autocomplete="off" aria-label="City">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <ul class="results" id="cityResults"></ul>
+  <div class="dialog-foot">
+    <span id="locStatus" style="font-size:.85rem;color:var(--muted)"></span>
+    <button class="btn" type="button" id="locClose">Close</button>
+  </div>
+</dialog>
+
+<!-- =====================================================================
+     howler.js v2.2.4 (MIT, (c) James Simpson / GoldFire Studios), inlined
+     so the page needs no CDN.
+     ===================================================================== -->
+<script>
+/*! howler.js v2.2.4 | (c) 2013-2020, James Simpson of GoldFire Studios | MIT License | howlerjs.com */
+!function(){"use strict";var e=function(){this.init()};e.prototype={init:function(){var e=this||n;return e._counter=1e3,e._html5AudioPool=[],e.html5PoolSize=10,e._codecs={},e._howls=[],e._muted=!1,e._volume=1,e._canPlayEvent="canplaythrough",e._navigator="undefined"!=typeof window&&window.navigator?window.navigator:null,e.masterGain=null,e.noAudio=!1,e.usingWebAudio=!0,e.autoSuspend=!0,e.ctx=null,e.autoUnlock=!0,e._setup(),e},volume:function(e){var o=this||n;if(e=parseFloat(e),o.ctx||_(),void 0!==e&&e>=0&&e<=1){if(o._volume=e,o._muted)return o;o.usingWebAudio&&o.masterGain.gain.setValueAtTime(e,n.ctx.currentTime);for(var t=0;t<o._howls.length;t++)if(!o._howls[t]._webAudio)for(var r=o._howls[t]._getSoundIds(),a=0;a<r.length;a++){var u=o._howls[t]._soundById(r[a]);u&&u._node&&(u._node.volume=u._volume*e)}return o}return o._volume},mute:function(e){var o=this||n;o.ctx||_(),o._muted=e,o.usingWebAudio&&o.masterGain.gain.setValueAtTime(e?0:o._volume,n.ctx.currentTime);for(var t=0;t<o._howls.length;t++)if(!o._howls[t]._webAudio)for(var r=o._howls[t]._getSoundIds(),a=0;a<r.length;a++){var u=o._howls[t]._soundById(r[a]);u&&u._node&&(u._node.muted=!!e||u._muted)}return o},stop:function(){for(var e=this||n,o=0;o<e._howls.length;o++)e._howls[o].stop();return e},unload:function(){for(var e=this||n,o=e._howls.length-1;o>=0;o--)e._howls[o].unload();return e.usingWebAudio&&e.ctx&&void 0!==e.ctx.close&&(e.ctx.close(),e.ctx=null,_()),e},codecs:function(e){return(this||n)._codecs[e.replace(/^x-/,"")]},_setup:function(){var e=this||n;if(e.state=e.ctx?e.ctx.state||"suspended":"suspended",e._autoSuspend(),!e.usingWebAudio)if("undefined"!=typeof Audio)try{var o=new Audio;void 0===o.oncanplaythrough&&(e._canPlayEvent="canplay")}catch(n){e.noAudio=!0}else e.noAudio=!0;try{var o=new Audio;o.muted&&(e.noAudio=!0)}catch(e){}return e.noAudio||e._setupCodecs(),e},_setupCodecs:function(){var e=this||n,o=null;try{o="undefined"!=typeof Audio?new Audio:null}catch(n){return e}if(!o||"function"!=typeof o.canPlayType)return e;var t=o.canPlayType("audio/mpeg;").replace(/^no$/,""),r=e._navigator?e._navigator.userAgent:"",a=r.match(/OPR\/(\d+)/g),u=a&&parseInt(a[0].split("/")[1],10)<33,d=-1!==r.indexOf("Safari")&&-1===r.indexOf("Chrome"),i=r.match(/Version\/(.*?) /),_=d&&i&&parseInt(i[1],10)<15;return e._codecs={mp3:!(u||!t&&!o.canPlayType("audio/mp3;").replace(/^no$/,"")),mpeg:!!t,opus:!!o.canPlayType('audio/ogg; codecs="opus"').replace(/^no$/,""),ogg:!!o.canPlayType('audio/ogg; codecs="vorbis"').replace(/^no$/,""),oga:!!o.canPlayType('audio/ogg; codecs="vorbis"').replace(/^no$/,""),wav:!!(o.canPlayType('audio/wav; codecs="1"')||o.canPlayType("audio/wav")).replace(/^no$/,""),aac:!!o.canPlayType("audio/aac;").replace(/^no$/,""),caf:!!o.canPlayType("audio/x-caf;").replace(/^no$/,""),m4a:!!(o.canPlayType("audio/x-m4a;")||o.canPlayType("audio/m4a;")||o.canPlayType("audio/aac;")).replace(/^no$/,""),m4b:!!(o.canPlayType("audio/x-m4b;")||o.canPlayType("audio/m4b;")||o.canPlayType("audio/aac;")).replace(/^no$/,""),mp4:!!(o.canPlayType("audio/x-mp4;")||o.canPlayType("audio/mp4;")||o.canPlayType("audio/aac;")).replace(/^no$/,""),weba:!(_||!o.canPlayType('audio/webm; codecs="vorbis"').replace(/^no$/,"")),webm:!(_||!o.canPlayType('audio/webm; codecs="vorbis"').replace(/^no$/,"")),dolby:!!o.canPlayType('audio/mp4; codecs="ec-3"').replace(/^no$/,""),flac:!!(o.canPlayType("audio/x-flac;")||o.canPlayType("audio/flac;")).replace(/^no$/,"")},e},_unlockAudio:function(){var e=this||n;if(!e._audioUnlocked&&e.ctx){e._audioUnlocked=!1,e.autoUnlock=!1,e._mobileUnloaded||44100===e.ctx.sampleRate||(e._mobileUnloaded=!0,e.unload()),e._scratchBuffer=e.ctx.createBuffer(1,1,22050);var o=function(n){for(;e._html5AudioPool.length<e.html5PoolSize;)try{var t=new Audio;t._unlocked=!0,e._releaseHtml5Audio(t)}catch(n){e.noAudio=!0;break}for(var r=0;r<e._howls.length;r++)if(!e._howls[r]._webAudio)for(var a=e._howls[r]._getSoundIds(),u=0;u<a.length;u++){var d=e._howls[r]._soundById(a[u]);d&&d._node&&!d._node._unlocked&&(d._node._unlocked=!0,d._node.load())}e._autoResume();var i=e.ctx.createBufferSource();i.buffer=e._scratchBuffer,i.connect(e.ctx.destination),void 0===i.start?i.noteOn(0):i.start(0),"function"==typeof e.ctx.resume&&e.ctx.resume(),i.onended=function(){i.disconnect(0),e._audioUnlocked=!0,document.removeEventListener("touchstart",o,!0),document.removeEventListener("touchend",o,!0),document.removeEventListener("click",o,!0),document.removeEventListener("keydown",o,!0);for(var n=0;n<e._howls.length;n++)e._howls[n]._emit("unlock")}};return document.addEventListener("touchstart",o,!0),document.addEventListener("touchend",o,!0),document.addEventListener("click",o,!0),document.addEventListener("keydown",o,!0),e}},_obtainHtml5Audio:function(){var e=this||n;if(e._html5AudioPool.length)return e._html5AudioPool.pop();var o=(new Audio).play();return o&&"undefined"!=typeof Promise&&(o instanceof Promise||"function"==typeof o.then)&&o.catch(function(){console.warn("HTML5 Audio pool exhausted, returning potentially locked audio object.")}),new Audio},_releaseHtml5Audio:function(e){var o=this||n;return e._unlocked&&o._html5AudioPool.push(e),o},_autoSuspend:function(){var e=this;if(e.autoSuspend&&e.ctx&&void 0!==e.ctx.suspend&&n.usingWebAudio){for(var o=0;o<e._howls.length;o++)if(e._howls[o]._webAudio)for(var t=0;t<e._howls[o]._sounds.length;t++)if(!e._howls[o]._sounds[t]._paused)return e;return e._suspendTimer&&clearTimeout(e._suspendTimer),e._suspendTimer=setTimeout(function(){if(e.autoSuspend){e._suspendTimer=null,e.state="suspending";var n=function(){e.state="suspended",e._resumeAfterSuspend&&(delete e._resumeAfterSuspend,e._autoResume())};e.ctx.suspend().then(n,n)}},3e4),e}},_autoResume:function(){var e=this;if(e.ctx&&void 0!==e.ctx.resume&&n.usingWebAudio)return"running"===e.state&&"interrupted"!==e.ctx.state&&e._suspendTimer?(clearTimeout(e._suspendTimer),e._suspendTimer=null):"suspended"===e.state||"running"===e.state&&"interrupted"===e.ctx.state?(e.ctx.resume().then(function(){e.state="running";for(var n=0;n<e._howls.length;n++)e._howls[n]._emit("resume")}),e._suspendTimer&&(clearTimeout(e._suspendTimer),e._suspendTimer=null)):"suspending"===e.state&&(e._resumeAfterSuspend=!0),e}};var n=new e,o=function(e){var n=this;if(!e.src||0===e.src.length)return void console.error("An array of source files must be passed with any new Howl.");n.init(e)};o.prototype={init:function(e){var o=this;return n.ctx||_(),o._autoplay=e.autoplay||!1,o._format="string"!=typeof e.format?e.format:[e.format],o._html5=e.html5||!1,o._muted=e.mute||!1,o._loop=e.loop||!1,o._pool=e.pool||5,o._preload="boolean"!=typeof e.preload&&"metadata"!==e.preload||e.preload,o._rate=e.rate||1,o._sprite=e.sprite||{},o._src="string"!=typeof e.src?e.src:[e.src],o._volume=void 0!==e.volume?e.volume:1,o._xhr={method:e.xhr&&e.xhr.method?e.xhr.method:"GET",headers:e.xhr&&e.xhr.headers?e.xhr.headers:null,withCredentials:!(!e.xhr||!e.xhr.withCredentials)&&e.xhr.withCredentials},o._duration=0,o._state="unloaded",o._sounds=[],o._endTimers={},o._queue=[],o._playLock=!1,o._onend=e.onend?[{fn:e.onend}]:[],o._onfade=e.onfade?[{fn:e.onfade}]:[],o._onload=e.onload?[{fn:e.onload}]:[],o._onloaderror=e.onloaderror?[{fn:e.onloaderror}]:[],o._onplayerror=e.onplayerror?[{fn:e.onplayerror}]:[],o._onpause=e.onpause?[{fn:e.onpause}]:[],o._onplay=e.onplay?[{fn:e.onplay}]:[],o._onstop=e.onstop?[{fn:e.onstop}]:[],o._onmute=e.onmute?[{fn:e.onmute}]:[],o._onvolume=e.onvolume?[{fn:e.onvolume}]:[],o._onrate=e.onrate?[{fn:e.onrate}]:[],o._onseek=e.onseek?[{fn:e.onseek}]:[],o._onunlock=e.onunlock?[{fn:e.onunlock}]:[],o._onresume=[],o._webAudio=n.usingWebAudio&&!o._html5,void 0!==n.ctx&&n.ctx&&n.autoUnlock&&n._unlockAudio(),n._howls.push(o),o._autoplay&&o._queue.push({event:"play",action:function(){o.play()}}),o._preload&&"none"!==o._preload&&o.load(),o},load:function(){var e=this,o=null;if(n.noAudio)return void e._emit("loaderror",null,"No audio support.");"string"==typeof e._src&&(e._src=[e._src]);for(var r=0;r<e._src.length;r++){var u,d;if(e._format&&e._format[r])u=e._format[r];else{if("string"!=typeof(d=e._src[r])){e._emit("loaderror",null,"Non-string found in selected audio sources - ignoring.");continue}u=/^data:audio\/([^;,]+);/i.exec(d),u||(u=/\.([^.]+)$/.exec(d.split("?",1)[0])),u&&(u=u[1].toLowerCase())}if(u||console.warn('No file extension was found. Consider using the "format" property or specify an extension.'),u&&n.codecs(u)){o=e._src[r];break}}return o?(e._src=o,e._state="loading","https:"===window.location.protocol&&"http:"===o.slice(0,5)&&(e._html5=!0,e._webAudio=!1),new t(e),e._webAudio&&a(e),e):void e._emit("loaderror",null,"No codec support for selected audio sources.")},play:function(e,o){var t=this,r=null;if("number"==typeof e)r=e,e=null;else{if("string"==typeof e&&"loaded"===t._state&&!t._sprite[e])return null;if(void 0===e&&(e="__default",!t._playLock)){for(var a=0,u=0;u<t._sounds.length;u++)t._sounds[u]._paused&&!t._sounds[u]._ended&&(a++,r=t._sounds[u]._id);1===a?e=null:r=null}}var d=r?t._soundById(r):t._inactiveSound();if(!d)return null;if(r&&!e&&(e=d._sprite||"__default"),"loaded"!==t._state){d._sprite=e,d._ended=!1;var i=d._id;return t._queue.push({event:"play",action:function(){t.play(i)}}),i}if(r&&!d._paused)return o||t._loadQueue("play"),d._id;t._webAudio&&n._autoResume();var _=Math.max(0,d._seek>0?d._seek:t._sprite[e][0]/1e3),s=Math.max(0,(t._sprite[e][0]+t._sprite[e][1])/1e3-_),l=1e3*s/Math.abs(d._rate),c=t._sprite[e][0]/1e3,f=(t._sprite[e][0]+t._sprite[e][1])/1e3;d._sprite=e,d._ended=!1;var p=function(){d._paused=!1,d._seek=_,d._start=c,d._stop=f,d._loop=!(!d._loop&&!t._sprite[e][2])};if(_>=f)return void t._ended(d);var m=d._node;if(t._webAudio){var v=function(){t._playLock=!1,p(),t._refreshBuffer(d);var e=d._muted||t._muted?0:d._volume;m.gain.setValueAtTime(e,n.ctx.currentTime),d._playStart=n.ctx.currentTime,void 0===m.bufferSource.start?d._loop?m.bufferSource.noteGrainOn(0,_,86400):m.bufferSource.noteGrainOn(0,_,s):d._loop?m.bufferSource.start(0,_,86400):m.bufferSource.start(0,_,s),l!==1/0&&(t._endTimers[d._id]=setTimeout(t._ended.bind(t,d),l)),o||setTimeout(function(){t._emit("play",d._id),t._loadQueue()},0)};"running"===n.state&&"interrupted"!==n.ctx.state?v():(t._playLock=!0,t.once("resume",v),t._clearTimer(d._id))}else{var h=function(){m.currentTime=_,m.muted=d._muted||t._muted||n._muted||m.muted,m.volume=d._volume*n.volume(),m.playbackRate=d._rate;try{var r=m.play();if(r&&"undefined"!=typeof Promise&&(r instanceof Promise||"function"==typeof r.then)?(t._playLock=!0,p(),r.then(function(){t._playLock=!1,m._unlocked=!0,o?t._loadQueue():t._emit("play",d._id)}).catch(function(){t._playLock=!1,t._emit("playerror",d._id,"Playback was unable to start. This is most commonly an issue on mobile devices and Chrome where playback was not within a user interaction."),d._ended=!0,d._paused=!0})):o||(t._playLock=!1,p(),t._emit("play",d._id)),m.playbackRate=d._rate,m.paused)return void t._emit("playerror",d._id,"Playback was unable to start. This is most commonly an issue on mobile devices and Chrome where playback was not within a user interaction.");"__default"!==e||d._loop?t._endTimers[d._id]=setTimeout(t._ended.bind(t,d),l):(t._endTimers[d._id]=function(){t._ended(d),m.removeEventListener("ended",t._endTimers[d._id],!1)},m.addEventListener("ended",t._endTimers[d._id],!1))}catch(e){t._emit("playerror",d._id,e)}};"data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"===m.src&&(m.src=t._src,m.load());var y=window&&window.ejecta||!m.readyState&&n._navigator.isCocoonJS;if(m.readyState>=3||y)h();else{t._playLock=!0,t._state="loading";var g=function(){t._state="loaded",h(),m.removeEventListener(n._canPlayEvent,g,!1)};m.addEventListener(n._canPlayEvent,g,!1),t._clearTimer(d._id)}}return d._id},pause:function(e){var n=this;if("loaded"!==n._state||n._playLock)return n._queue.push({event:"pause",action:function(){n.pause(e)}}),n;for(var o=n._getSoundIds(e),t=0;t<o.length;t++){n._clearTimer(o[t]);var r=n._soundById(o[t]);if(r&&!r._paused&&(r._seek=n.seek(o[t]),r._rateSeek=0,r._paused=!0,n._stopFade(o[t]),r._node))if(n._webAudio){if(!r._node.bufferSource)continue;void 0===r._node.bufferSource.stop?r._node.bufferSource.noteOff(0):r._node.bufferSource.stop(0),n._cleanBuffer(r._node)}else isNaN(r._node.duration)&&r._node.duration!==1/0||r._node.pause();arguments[1]||n._emit("pause",r?r._id:null)}return n},stop:function(e,n){var o=this;if("loaded"!==o._state||o._playLock)return o._queue.push({event:"stop",action:function(){o.stop(e)}}),o;for(var t=o._getSoundIds(e),r=0;r<t.length;r++){o._clearTimer(t[r]);var a=o._soundById(t[r]);a&&(a._seek=a._start||0,a._rateSeek=0,a._paused=!0,a._ended=!0,o._stopFade(t[r]),a._node&&(o._webAudio?a._node.bufferSource&&(void 0===a._node.bufferSource.stop?a._node.bufferSource.noteOff(0):a._node.bufferSource.stop(0),o._cleanBuffer(a._node)):isNaN(a._node.duration)&&a._node.duration!==1/0||(a._node.currentTime=a._start||0,a._node.pause(),a._node.duration===1/0&&o._clearSound(a._node))),n||o._emit("stop",a._id))}return o},mute:function(e,o){var t=this;if("loaded"!==t._state||t._playLock)return t._queue.push({event:"mute",action:function(){t.mute(e,o)}}),t;if(void 0===o){if("boolean"!=typeof e)return t._muted;t._muted=e}for(var r=t._getSoundIds(o),a=0;a<r.length;a++){var u=t._soundById(r[a]);u&&(u._muted=e,u._interval&&t._stopFade(u._id),t._webAudio&&u._node?u._node.gain.setValueAtTime(e?0:u._volume,n.ctx.currentTime):u._node&&(u._node.muted=!!n._muted||e),t._emit("mute",u._id))}return t},volume:function(){var e,o,t=this,r=arguments;if(0===r.length)return t._volume;if(1===r.length||2===r.length&&void 0===r[1]){t._getSoundIds().indexOf(r[0])>=0?o=parseInt(r[0],10):e=parseFloat(r[0])}else r.length>=2&&(e=parseFloat(r[0]),o=parseInt(r[1],10));var a;if(!(void 0!==e&&e>=0&&e<=1))return a=o?t._soundById(o):t._sounds[0],a?a._volume:0;if("loaded"!==t._state||t._playLock)return t._queue.push({event:"volume",action:function(){t.volume.apply(t,r)}}),t;void 0===o&&(t._volume=e),o=t._getSoundIds(o);for(var u=0;u<o.length;u++)(a=t._soundById(o[u]))&&(a._volume=e,r[2]||t._stopFade(o[u]),t._webAudio&&a._node&&!a._muted?a._node.gain.setValueAtTime(e,n.ctx.currentTime):a._node&&!a._muted&&(a._node.volume=e*n.volume()),t._emit("volume",a._id));return t},fade:function(e,o,t,r){var a=this;if("loaded"!==a._state||a._playLock)return a._queue.push({event:"fade",action:function(){a.fade(e,o,t,r)}}),a;e=Math.min(Math.max(0,parseFloat(e)),1),o=Math.min(Math.max(0,parseFloat(o)),1),t=parseFloat(t),a.volume(e,r);for(var u=a._getSoundIds(r),d=0;d<u.length;d++){var i=a._soundById(u[d]);if(i){if(r||a._stopFade(u[d]),a._webAudio&&!i._muted){var _=n.ctx.currentTime,s=_+t/1e3;i._volume=e,i._node.gain.setValueAtTime(e,_),i._node.gain.linearRampToValueAtTime(o,s)}a._startFadeInterval(i,e,o,t,u[d],void 0===r)}}return a},_startFadeInterval:function(e,n,o,t,r,a){var u=this,d=n,i=o-n,_=Math.abs(i/.01),s=Math.max(4,_>0?t/_:t),l=Date.now();e._fadeTo=o,e._interval=setInterval(function(){var r=(Date.now()-l)/t;l=Date.now(),d+=i*r,d=Math.round(100*d)/100,d=i<0?Math.max(o,d):Math.min(o,d),u._webAudio?e._volume=d:u.volume(d,e._id,!0),a&&(u._volume=d),(o<n&&d<=o||o>n&&d>=o)&&(clearInterval(e._interval),e._interval=null,e._fadeTo=null,u.volume(o,e._id),u._emit("fade",e._id))},s)},_stopFade:function(e){var o=this,t=o._soundById(e);return t&&t._interval&&(o._webAudio&&t._node.gain.cancelScheduledValues(n.ctx.currentTime),clearInterval(t._interval),t._interval=null,o.volume(t._fadeTo,e),t._fadeTo=null,o._emit("fade",e)),o},loop:function(){var e,n,o,t=this,r=arguments;if(0===r.length)return t._loop;if(1===r.length){if("boolean"!=typeof r[0])return!!(o=t._soundById(parseInt(r[0],10)))&&o._loop;e=r[0],t._loop=e}else 2===r.length&&(e=r[0],n=parseInt(r[1],10));for(var a=t._getSoundIds(n),u=0;u<a.length;u++)(o=t._soundById(a[u]))&&(o._loop=e,t._webAudio&&o._node&&o._node.bufferSource&&(o._node.bufferSource.loop=e,e&&(o._node.bufferSource.loopStart=o._start||0,o._node.bufferSource.loopEnd=o._stop,t.playing(a[u])&&(t.pause(a[u],!0),t.play(a[u],!0)))));return t},rate:function(){var e,o,t=this,r=arguments;if(0===r.length)o=t._sounds[0]._id;else if(1===r.length){var a=t._getSoundIds(),u=a.indexOf(r[0]);u>=0?o=parseInt(r[0],10):e=parseFloat(r[0])}else 2===r.length&&(e=parseFloat(r[0]),o=parseInt(r[1],10));var d;if("number"!=typeof e)return d=t._soundById(o),d?d._rate:t._rate;if("loaded"!==t._state||t._playLock)return t._queue.push({event:"rate",action:function(){t.rate.apply(t,r)}}),t;void 0===o&&(t._rate=e),o=t._getSoundIds(o);for(var i=0;i<o.length;i++)if(d=t._soundById(o[i])){t.playing(o[i])&&(d._rateSeek=t.seek(o[i]),d._playStart=t._webAudio?n.ctx.currentTime:d._playStart),d._rate=e,t._webAudio&&d._node&&d._node.bufferSource?d._node.bufferSource.playbackRate.setValueAtTime(e,n.ctx.currentTime):d._node&&(d._node.playbackRate=e);var _=t.seek(o[i]),s=(t._sprite[d._sprite][0]+t._sprite[d._sprite][1])/1e3-_,l=1e3*s/Math.abs(d._rate);!t._endTimers[o[i]]&&d._paused||(t._clearTimer(o[i]),t._endTimers[o[i]]=setTimeout(t._ended.bind(t,d),l)),t._emit("rate",d._id)}return t},seek:function(){var e,o,t=this,r=arguments;if(0===r.length)t._sounds.length&&(o=t._sounds[0]._id);else if(1===r.length){var a=t._getSoundIds(),u=a.indexOf(r[0]);u>=0?o=parseInt(r[0],10):t._sounds.length&&(o=t._sounds[0]._id,e=parseFloat(r[0]))}else 2===r.length&&(e=parseFloat(r[0]),o=parseInt(r[1],10));if(void 0===o)return 0;if("number"==typeof e&&("loaded"!==t._state||t._playLock))return t._queue.push({event:"seek",action:function(){t.seek.apply(t,r)}}),t;var d=t._soundById(o);if(d){if(!("number"==typeof e&&e>=0)){if(t._webAudio){var i=t.playing(o)?n.ctx.currentTime-d._playStart:0,_=d._rateSeek?d._rateSeek-d._seek:0;return d._seek+(_+i*Math.abs(d._rate))}return d._node.currentTime}var s=t.playing(o);s&&t.pause(o,!0),d._seek=e,d._ended=!1,t._clearTimer(o),t._webAudio||!d._node||isNaN(d._node.duration)||(d._node.currentTime=e);var l=function(){s&&t.play(o,!0),t._emit("seek",o)};if(s&&!t._webAudio){var c=function(){t._playLock?setTimeout(c,0):l()};setTimeout(c,0)}else l()}return t},playing:function(e){var n=this;if("number"==typeof e){var o=n._soundById(e);return!!o&&!o._paused}for(var t=0;t<n._sounds.length;t++)if(!n._sounds[t]._paused)return!0;return!1},duration:function(e){var n=this,o=n._duration,t=n._soundById(e);return t&&(o=n._sprite[t._sprite][1]/1e3),o},state:function(){return this._state},unload:function(){for(var e=this,o=e._sounds,t=0;t<o.length;t++)o[t]._paused||e.stop(o[t]._id),e._webAudio||(e._clearSound(o[t]._node),o[t]._node.removeEventListener("error",o[t]._errorFn,!1),o[t]._node.removeEventListener(n._canPlayEvent,o[t]._loadFn,!1),o[t]._node.removeEventListener("ended",o[t]._endFn,!1),n._releaseHtml5Audio(o[t]._node)),delete o[t]._node,e._clearTimer(o[t]._id);var a=n._howls.indexOf(e);a>=0&&n._howls.splice(a,1);var u=!0;for(t=0;t<n._howls.length;t++)if(n._howls[t]._src===e._src||e._src.indexOf(n._howls[t]._src)>=0){u=!1;break}return r&&u&&delete r[e._src],n.noAudio=!1,e._state="unloaded",e._sounds=[],e=null,null},on:function(e,n,o,t){var r=this,a=r["_on"+e];return"function"==typeof n&&a.push(t?{id:o,fn:n,once:t}:{id:o,fn:n}),r},off:function(e,n,o){var t=this,r=t["_on"+e],a=0;if("number"==typeof n&&(o=n,n=null),n||o)for(a=0;a<r.length;a++){var u=o===r[a].id;if(n===r[a].fn&&u||!n&&u){r.splice(a,1);break}}else if(e)t["_on"+e]=[];else{var d=Object.keys(t);for(a=0;a<d.length;a++)0===d[a].indexOf("_on")&&Array.isArray(t[d[a]])&&(t[d[a]]=[])}return t},once:function(e,n,o){var t=this;return t.on(e,n,o,1),t},_emit:function(e,n,o){for(var t=this,r=t["_on"+e],a=r.length-1;a>=0;a--)r[a].id&&r[a].id!==n&&"load"!==e||(setTimeout(function(e){e.call(this,n,o)}.bind(t,r[a].fn),0),r[a].once&&t.off(e,r[a].fn,r[a].id));return t._loadQueue(e),t},_loadQueue:function(e){var n=this;if(n._queue.length>0){var o=n._queue[0];o.event===e&&(n._queue.shift(),n._loadQueue()),e||o.action()}return n},_ended:function(e){var o=this,t=e._sprite;if(!o._webAudio&&e._node&&!e._node.paused&&!e._node.ended&&e._node.currentTime<e._stop)return setTimeout(o._ended.bind(o,e),100),o;var r=!(!e._loop&&!o._sprite[t][2]);if(o._emit("end",e._id),!o._webAudio&&r&&o.stop(e._id,!0).play(e._id),o._webAudio&&r){o._emit("play",e._id),e._seek=e._start||0,e._rateSeek=0,e._playStart=n.ctx.currentTime;var a=1e3*(e._stop-e._start)/Math.abs(e._rate);o._endTimers[e._id]=setTimeout(o._ended.bind(o,e),a)}return o._webAudio&&!r&&(e._paused=!0,e._ended=!0,e._seek=e._start||0,e._rateSeek=0,o._clearTimer(e._id),o._cleanBuffer(e._node),n._autoSuspend()),o._webAudio||r||o.stop(e._id,!0),o},_clearTimer:function(e){var n=this;if(n._endTimers[e]){if("function"!=typeof n._endTimers[e])clearTimeout(n._endTimers[e]);else{var o=n._soundById(e);o&&o._node&&o._node.removeEventListener("ended",n._endTimers[e],!1)}delete n._endTimers[e]}return n},_soundById:function(e){for(var n=this,o=0;o<n._sounds.length;o++)if(e===n._sounds[o]._id)return n._sounds[o];return null},_inactiveSound:function(){var e=this;e._drain();for(var n=0;n<e._sounds.length;n++)if(e._sounds[n]._ended)return e._sounds[n].reset();return new t(e)},_drain:function(){var e=this,n=e._pool,o=0,t=0;if(!(e._sounds.length<n)){for(t=0;t<e._sounds.length;t++)e._sounds[t]._ended&&o++;for(t=e._sounds.length-1;t>=0;t--){if(o<=n)return;e._sounds[t]._ended&&(e._webAudio&&e._sounds[t]._node&&e._sounds[t]._node.disconnect(0),e._sounds.splice(t,1),o--)}}},_getSoundIds:function(e){var n=this;if(void 0===e){for(var o=[],t=0;t<n._sounds.length;t++)o.push(n._sounds[t]._id);return o}return[e]},_refreshBuffer:function(e){var o=this;return e._node.bufferSource=n.ctx.createBufferSource(),e._node.bufferSource.buffer=r[o._src],e._panner?e._node.bufferSource.connect(e._panner):e._node.bufferSource.connect(e._node),e._node.bufferSource.loop=e._loop,e._loop&&(e._node.bufferSource.loopStart=e._start||0,e._node.bufferSource.loopEnd=e._stop||0),e._node.bufferSource.playbackRate.setValueAtTime(e._rate,n.ctx.currentTime),o},_cleanBuffer:function(e){var o=this,t=n._navigator&&n._navigator.vendor.indexOf("Apple")>=0;if(!e.bufferSource)return o;if(n._scratchBuffer&&e.bufferSource&&(e.bufferSource.onended=null,e.bufferSource.disconnect(0),t))try{e.bufferSource.buffer=n._scratchBuffer}catch(e){}return e.bufferSource=null,o},_clearSound:function(e){/MSIE |Trident\//.test(n._navigator&&n._navigator.userAgent)||(e.src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA")}};var t=function(e){this._parent=e,this.init()};t.prototype={init:function(){var e=this,o=e._parent;return e._muted=o._muted,e._loop=o._loop,e._volume=o._volume,e._rate=o._rate,e._seek=0,e._paused=!0,e._ended=!0,e._sprite="__default",e._id=++n._counter,o._sounds.push(e),e.create(),e},create:function(){var e=this,o=e._parent,t=n._muted||e._muted||e._parent._muted?0:e._volume;return o._webAudio?(e._node=void 0===n.ctx.createGain?n.ctx.createGainNode():n.ctx.createGain(),e._node.gain.setValueAtTime(t,n.ctx.currentTime),e._node.paused=!0,e._node.connect(n.masterGain)):n.noAudio||(e._node=n._obtainHtml5Audio(),e._errorFn=e._errorListener.bind(e),e._node.addEventListener("error",e._errorFn,!1),e._loadFn=e._loadListener.bind(e),e._node.addEventListener(n._canPlayEvent,e._loadFn,!1),e._endFn=e._endListener.bind(e),e._node.addEventListener("ended",e._endFn,!1),e._node.src=o._src,e._node.preload=!0===o._preload?"auto":o._preload,e._node.volume=t*n.volume(),e._node.load()),e},reset:function(){var e=this,o=e._parent;return e._muted=o._muted,e._loop=o._loop,e._volume=o._volume,e._rate=o._rate,e._seek=0,e._rateSeek=0,e._paused=!0,e._ended=!0,e._sprite="__default",e._id=++n._counter,e},_errorListener:function(){var e=this;e._parent._emit("loaderror",e._id,e._node.error?e._node.error.code:0),e._node.removeEventListener("error",e._errorFn,!1)},_loadListener:function(){var e=this,o=e._parent;o._duration=Math.ceil(10*e._node.duration)/10,0===Object.keys(o._sprite).length&&(o._sprite={__default:[0,1e3*o._duration]}),"loaded"!==o._state&&(o._state="loaded",o._emit("load"),o._loadQueue()),e._node.removeEventListener(n._canPlayEvent,e._loadFn,!1)},_endListener:function(){var e=this,n=e._parent;n._duration===1/0&&(n._duration=Math.ceil(10*e._node.duration)/10,n._sprite.__default[1]===1/0&&(n._sprite.__default[1]=1e3*n._duration),n._ended(e)),e._node.removeEventListener("ended",e._endFn,!1)}};var r={},a=function(e){var n=e._src;if(r[n])return e._duration=r[n].duration,void i(e);if(/^data:[^;]+;base64,/.test(n)){for(var o=atob(n.split(",")[1]),t=new Uint8Array(o.length),a=0;a<o.length;++a)t[a]=o.charCodeAt(a);d(t.buffer,e)}else{var _=new XMLHttpRequest;_.open(e._xhr.method,n,!0),_.withCredentials=e._xhr.withCredentials,_.responseType="arraybuffer",e._xhr.headers&&Object.keys(e._xhr.headers).forEach(function(n){_.setRequestHeader(n,e._xhr.headers[n])}),_.onload=function(){var n=(_.status+"")[0];if("0"!==n&&"2"!==n&&"3"!==n)return void e._emit("loaderror",null,"Failed loading audio file with status: "+_.status+".");d(_.response,e)},_.onerror=function(){e._webAudio&&(e._html5=!0,e._webAudio=!1,e._sounds=[],delete r[n],e.load())},u(_)}},u=function(e){try{e.send()}catch(n){e.onerror()}},d=function(e,o){var t=function(){o._emit("loaderror",null,"Decoding audio data failed.")},a=function(e){e&&o._sounds.length>0?(r[o._src]=e,i(o,e)):t()};"undefined"!=typeof Promise&&1===n.ctx.decodeAudioData.length?n.ctx.decodeAudioData(e).then(a).catch(t):n.ctx.decodeAudioData(e,a,t)},i=function(e,n){n&&!e._duration&&(e._duration=n.duration),0===Object.keys(e._sprite).length&&(e._sprite={__default:[0,1e3*e._duration]}),"loaded"!==e._state&&(e._state="loaded",e._emit("load"),e._loadQueue())},_=function(){if(n.usingWebAudio){try{"undefined"!=typeof AudioContext?n.ctx=new AudioContext:"undefined"!=typeof webkitAudioContext?n.ctx=new webkitAudioContext:n.usingWebAudio=!1}catch(e){n.usingWebAudio=!1}n.ctx||(n.usingWebAudio=!1);var e=/iP(hone|od|ad)/.test(n._navigator&&n._navigator.platform),o=n._navigator&&n._navigator.appVersion.match(/OS (\d+)_(\d+)_?(\d+)?/),t=o?parseInt(o[1],10):null;if(e&&t&&t<9){var r=/safari/.test(n._navigator&&n._navigator.userAgent.toLowerCase());n._navigator&&!r&&(n.usingWebAudio=!1)}n.usingWebAudio&&(n.masterGain=void 0===n.ctx.createGain?n.ctx.createGainNode():n.ctx.createGain(),n.masterGain.gain.setValueAtTime(n._muted?0:n._volume,n.ctx.currentTime),n.masterGain.connect(n.ctx.destination)),n._setup()}};"function"==typeof define&&define.amd&&define([],function(){return{Howler:n,Howl:o}}),"undefined"!=typeof exports&&(exports.Howler=n,exports.Howl=o),"undefined"!=typeof global?(global.HowlerGlobal=e,global.Howler=n,global.Howl=o,global.Sound=t):"undefined"!=typeof window&&(window.HowlerGlobal=e,window.Howler=n,window.Howl=o,window.Sound=t)}();
+</script>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   1. CONSTANTS & SMALL HELPERS
+   ===================================================================== */
+const FORMATS = { mp3: 'mp3', wav: 'wav', ogg: 'ogg', oga: 'ogg', flac: 'flac' };
+const WEATHER_KINDS = ['sunny', 'rainy', 'snowy'];
+const FADE_MS = 1800;
+const WEATHER_REFRESH_MS = 15 * 60 * 1000;
+const SETTINGS_KEY = 'acwp.settings.v1';
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  kids.forEach(k => n.append(k));
+  return n;
+};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+const fmtTime = (sec) => {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+};
+const fmtHour = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.6"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 6.3v11.4a1 1 0 0 1-1.55.83L8.6 13.3a1.5 1.5 0 0 1 0-2.6l7.85-5.23A1 1 0 0 1 18 6.3z"/><rect x="5" y="5.5" width="2.6" height="13" rx="1.2"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6.3v11.4a1 1 0 0 0 1.55.83l7.85-5.23a1.5 1.5 0 0 0 0-2.6L7.55 5.47A1 1 0 0 0 6 6.3z"/><rect x="16.4" y="5.5" width="2.6" height="13" rx="1.2"/></svg>',
+  vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c3 0 4.5 10 8 10H21M3 17h3.5c1.4 0 2.4-2 3.3-4.2M14.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></svg>',
+  repeatOne: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/><path d="M11.5 10.5l1.5-1v5" stroke-width="2"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>',
+};
+
+// Weather icons (inline SVG, Animal-Crossing-ish soft colours)
+const WICONS = {
+  sun: '<svg viewBox="0 0 48 48"><g stroke="#F6C945" stroke-width="3.5" stroke-linecap="round"><path d="M24 4v5M24 39v5M4 24h5M39 24h5M9.9 9.9l3.5 3.5M34.6 34.6l3.5 3.5M9.9 38.1l3.5-3.5M34.6 13.4l3.5-3.5"/></g><circle cx="24" cy="24" r="10" fill="#F6C945"/></svg>',
+  moon: '<svg viewBox="0 0 48 48"><path d="M30 6a18 18 0 1 0 12 28A15 15 0 0 1 30 6z" fill="#F6D774"/><circle cx="12" cy="10" r="1.6" fill="#F6D774"/><circle cx="40" cy="14" r="1.2" fill="#F6D774"/></svg>',
+  partly: '<svg viewBox="0 0 48 48"><circle cx="18" cy="18" r="9" fill="#F6C945"/><path d="M15 40h20a8 8 0 0 0 0-16 11 11 0 0 0-21 3 6.5 6.5 0 0 0 1 13z" fill="#fff" stroke="#BFD9E6" stroke-width="2"/></svg>',
+  cloud: '<svg viewBox="0 0 48 48"><path d="M13 38h22a9 9 0 0 0 0-18 12 12 0 0 0-23 3.5A7.3 7.3 0 0 0 13 38z" fill="#fff" stroke="#B5CAD6" stroke-width="2.2"/></svg>',
+  rain: '<svg viewBox="0 0 48 48"><path d="M13 30h22a8 8 0 0 0 0-16 11 11 0 0 0-21 3 6.5 6.5 0 0 0-1 13z" fill="#fff" stroke="#A7BCCB" stroke-width="2.2"/><g stroke="#3FA5CF" stroke-width="3" stroke-linecap="round"><path d="M16 35l-2 5M24 35l-2 5M32 35l-2 5"/></g></svg>',
+  snow: '<svg viewBox="0 0 48 48"><path d="M13 30h22a8 8 0 0 0 0-16 11 11 0 0 0-21 3 6.5 6.5 0 0 0-1 13z" fill="#fff" stroke="#B5CAD6" stroke-width="2.2"/><g fill="#7CCBEB"><circle cx="16" cy="37" r="2.4"/><circle cx="24" cy="41" r="2.4"/><circle cx="32" cy="37" r="2.4"/></g></svg>',
+  storm: '<svg viewBox="0 0 48 48"><path d="M13 28h22a8 8 0 0 0 0-16 11 11 0 0 0-21 3 6.5 6.5 0 0 0-1 13z" fill="#E9EEF2" stroke="#8FA4B3" stroke-width="2.2"/><path d="M25 28l-5 9h6l-3 8 9-11h-6l3-6z" fill="#F6C945"/></svg>',
+  fog: '<svg viewBox="0 0 48 48"><g stroke="#A7BCCB" stroke-width="3.2" stroke-linecap="round"><path d="M8 18h28M12 25h30M6 32h26M14 39h22"/></g></svg>',
+};
+
+/* =====================================================================
+   2. STATE (kept in memory) + SETTINGS PERSISTENCE (localStorage, try/catch)
+   ===================================================================== */
+const state = {
+  tracks: [],            // { id, name, format, blob, url, title, artist, artBlob, artUrl, hour, weather, broken, error }
+  currentId: null,
+  howl: null,
+  playing: false,
+  wantPlay: false,       // user intends music to be playing (used to auto-skip broken files)
+  volume: 0.7,
+  muted: false,
+  shuffle: false,
+  repeat: 'all',         // 'off' | 'all' | 'one'
+  mode: 'auto',          // 'auto' (hourly + weather) | 'playlist'
+  location: null,        // { lat, lon, name }
+  weather: null,         // { code, temp, unit, isDay, kind, desc, icon }
+  weatherOverride: '',   // '' (live) | 'sunny' | 'rainy' | 'snowy'
+  contextKey: '',
+  autoPickIndex: 0,
+  history: [],
+  lastTrackId: null,
+  lastPosition: 0,
+  editingId: null,
+  storageOk: true,
+};
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return {};
+    const s = JSON.parse(raw);
+    if (typeof s.volume === 'number') state.volume = Math.min(1, Math.max(0, s.volume));
+    state.muted = !!s.muted;
+    state.shuffle = !!s.shuffle;
+    if (['off', 'all', 'one'].includes(s.repeat)) state.repeat = s.repeat;
+    if (['auto', 'playlist'].includes(s.mode)) state.mode = s.mode;
+    if (s.location && isFinite(s.location.lat)) state.location = s.location;
+    if (['', ...WEATHER_KINDS].includes(s.weatherOverride)) state.weatherOverride = s.weatherOverride;
+    state.lastTrackId = s.lastTrackId || null;
+    state.lastPosition = +s.lastPosition || 0;
+    return s;
+  } catch (e) {
+    console.warn('Could not read saved settings', e);
+    return {};
+  }
+}
+
+function saveSettings() {
+  try {
+    const pos = state.howl ? (+state.howl.seek() || 0) : state.lastPosition;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      volume: state.volume, muted: state.muted, shuffle: state.shuffle, repeat: state.repeat,
+      mode: state.mode, location: state.location, weatherOverride: state.weatherOverride,
+      order: state.tracks.map(t => t.id),
+      lastTrackId: state.currentId, lastPosition: pos,
+    }));
+  } catch (e) {
+    // Private mode / storage full: the app keeps working from memory.
+  }
+}
+const saveSoon = debounce(saveSettings, 400);
+
+/* =====================================================================
+   3. INDEXEDDB: keeps the added audio files between visits (optional)
+   ===================================================================== */
+const DB = {
+  db: null,
+  open() {
+    return new Promise((resolve) => {
+      try {
+        if (!('indexedDB' in window)) return resolve(null);
+        const req = indexedDB.open('acwp', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('tracks', { keyPath: 'id' });
+        req.onsuccess = () => { this.db = req.result; resolve(this.db); };
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  },
+  tx(mode, fn) {
+    return new Promise((resolve, reject) => {
+      if (!this.db) return resolve(null);
+      try {
+        const tx = this.db.transaction('tracks', mode);
+        const store = tx.objectStore('tracks');
+        const out = fn(store);
+        tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : null);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      } catch (e) { reject(e); }
+    });
+  },
+  all() { return this.tx('readonly', s => s.getAll()).catch(() => []); },
+  put(t) {
+    const rec = { id: t.id, name: t.name, format: t.format, blob: t.blob, title: t.title, artist: t.artist,
+                  artBlob: t.artBlob || null, hour: t.hour, weather: t.weather };
+    return this.tx('readwrite', s => s.put(rec)).catch((e) => {
+      if (state.storageOk) toast('Couldn’t save music for next time (browser storage is full or blocked). It will still play now.', 'error');
+      state.storageOk = false;
+      console.warn(e);
+    });
+  },
+  remove(id) { return this.tx('readwrite', s => s.delete(id)).catch(() => {}); },
+  clear() { return this.tx('readwrite', s => s.clear()).catch(() => {}); },
+};
+
+/* =====================================================================
+   4. METADATA: title / artist / embedded album art
+      ID3v2.2-2.4 (MP3) and FLAC (Vorbis comments + PICTURE block).
+   ===================================================================== */
+const be32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+const be24 = (b, i) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+const le32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+const syncsafe = (b, i) => ((b[i] & 0x7f) << 21) | ((b[i + 1] & 0x7f) << 14) | ((b[i + 2] & 0x7f) << 7) | (b[i + 3] & 0x7f);
+
+function decodeStr(bytes, enc) {
+  try {
+    const label = enc === 1 ? 'utf-16' : enc === 2 ? 'utf-16be' : enc === 3 ? 'utf-8' : 'latin1';
+    return new TextDecoder(label).decode(bytes).replace(/\u0000+$/g, '').split('\u0000')[0].trim();
+  } catch (e) { return ''; }
+}
+
+// Find end of a null-terminated string honouring single/double byte encodings
+function findTerm(b, start, enc) {
+  if (enc === 1 || enc === 2) {
+    for (let i = start; i + 1 < b.length; i += 2) if (b[i] === 0 && b[i + 1] === 0) return i;
+  } else {
+    for (let i = start; i < b.length; i++) if (b[i] === 0) return i;
+  }
+  return -1;
+}
+
+function sniffImageMime(b) {
+  if (b[0] === 0xFF && b[1] === 0xD8) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50) return 'image/png';
+  if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif';
+  if (b[0] === 0x52 && b[1] === 0x49) return 'image/webp';
+  return 'image/jpeg';
+}
+
+async function readMetadata(file) {
+  const out = { title: '', artist: '', artBlob: null };
+  try {
+    const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+    // ---- ID3v2 (MP3, sometimes WAV/FLAC) ----
+    if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+      const ver = head[3], flags = head[5], size = syncsafe(head, 6);
+      const buf = new Uint8Array(await file.slice(0, 10 + size).arrayBuffer());
+      let p = 10;
+      if (flags & 0x40 && ver >= 3) p += ver === 4 ? syncsafe(buf, p) : be32(buf, p) + 4;
+      const idLen = ver === 2 ? 3 : 4, hdrLen = ver === 2 ? 6 : 10;
+      while (p + hdrLen <= buf.length) {
+        const id = String.fromCharCode(...buf.subarray(p, p + idLen));
+        if (!/^[A-Z0-9]+$/.test(id)) break;
+        const fsz = ver === 2 ? be24(buf, p + 3) : ver === 4 ? syncsafe(buf, p + 4) : be32(buf, p + 4);
+        const start = p + hdrLen, end = start + fsz;
+        if (fsz <= 0 || end > buf.length) break;
+        const d = buf.subarray(start, end);
+        if ((id === 'TIT2' || id === 'TT2') && !out.title) out.title = decodeStr(d.subarray(1), d[0]);
+        if ((id === 'TPE1' || id === 'TP1') && !out.artist) out.artist = decodeStr(d.subarray(1), d[0]);
+        if ((id === 'APIC' || id === 'PIC') && !out.artBlob) {
+          const enc = d[0];
+          let q, mime;
+          if (id === 'PIC') { mime = 'image/' + String.fromCharCode(d[1], d[2], d[3]).toLowerCase().replace('jpg', 'jpeg'); q = 4; }
+          else { const t = findTerm(d, 1, 0); mime = decodeStr(d.subarray(1, t), 0); q = t + 1; }
+          q += 1; // picture type
+          const dEnd = findTerm(d, q, enc);
+          q = dEnd + (enc === 1 || enc === 2 ? 2 : 1);
+          const img = d.subarray(q);
+          if (img.length > 64) {
+            if (!/^image\//.test(mime)) mime = sniffImageMime(img);
+            out.artBlob = new Blob([img], { type: mime });
+          }
+        }
+        p = end;
+      }
+      return out;
+    }
+    // ---- FLAC ----
+    if (head[0] === 0x66 && head[1] === 0x4C && head[2] === 0x61 && head[3] === 0x43) {
+      let p = 4, last = false, guard = 0;
+      while (!last && guard++ < 64) {
+        const h = new Uint8Array(await file.slice(p, p + 4).arrayBuffer());
+        if (h.length < 4) break;
+        last = !!(h[0] & 0x80);
+        const type = h[0] & 0x7f, len = be24(h, 1);
+        if (type === 4 || type === 6) {
+          const b = new Uint8Array(await file.slice(p + 4, p + 4 + len).arrayBuffer());
+          if (type === 4) { // VORBIS_COMMENT (little-endian)
+            let q = 4 + le32(b, 0);
+            const n = le32(b, q); q += 4;
+            for (let i = 0; i < n && q < b.length; i++) {
+              const l = le32(b, q); q += 4;
+              const s = new TextDecoder('utf-8').decode(b.subarray(q, q + l)); q += l;
+              const eq = s.indexOf('=');
+              const k = s.slice(0, eq).toUpperCase(), v = s.slice(eq + 1);
+              if (k === 'TITLE' && !out.title) out.title = v;
+              if (k === 'ARTIST' && !out.artist) out.artist = v;
+            }
+          } else if (!out.artBlob) { // PICTURE
+            let q = 4;
+            const ml = be32(b, q); q += 4;
+            const mime = new TextDecoder().decode(b.subarray(q, q + ml)); q += ml;
+            const dl = be32(b, q); q += 4 + dl + 16;
+            const il = be32(b, q); q += 4;
+            const img = b.subarray(q, q + il);
+            if (img.length > 64) out.artBlob = new Blob([img], { type: /^image\//.test(mime) ? mime : sniffImageMime(img) });
+          }
+        }
+        p += 4 + len;
+      }
+    }
+  } catch (e) {
+    console.warn('Metadata read failed for', file.name, e);
+  }
+  return out;
+}
+
+/* =====================================================================
+   5. FILENAME TAGS: guess hour + weather from names like
+      "5 PM (Rainy).mp3", "17h snowy.flac", "1700 sunny.ogg"
+   ===================================================================== */
+function parseNameTags(name) {
+  const base = name.replace(/\.[^.]+$/, '');
+  let hour = null, weather = null, m;
+  m = base.match(/(?:^|[^\d])(\d{1,2})(?::00)?\s*([ap])\.?\s*m\.?(?![a-z])/i);
+  if (m && +m[1] >= 1 && +m[1] <= 12) hour = (+m[1] % 12) + (m[2].toLowerCase() === 'p' ? 12 : 0);
+  if (hour === null) {
+    m = base.match(/(?:^|[^\d])([01]?\d|2[0-3])(?::00|h|00)(?![\d])/i);
+    if (m) hour = +m[1];
+  }
+  if (/snow/i.test(base)) weather = 'snowy';
+  else if (/rain|storm|drizzle/i.test(base)) weather = 'rainy';
+  else if (/sun|clear|fair/i.test(base)) weather = 'sunny';
+  return { hour, weather };
+}
+const cleanName = (name) => name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+
+/* =====================================================================
+   6. GENERATED PLACEHOLDER ART (canvas) based on hour + weather
+   ===================================================================== */
+const artCache = new Map();
+function mulberry32(a) {
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function phaseOf(h) { return h < 5 || h >= 20 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'dusk'; }
+
+function placeholderArt(hour, weather, size = 512) {
+  const key = `${hour}|${weather}|${size}`;
+  if (artCache.has(key)) return artCache.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const S = size / 100; // draw on a 100x100 grid
+  const phase = phaseOf(hour);
+  const wet = weather === 'rainy', snowy = weather === 'snowy';
+  const rnd = mulberry32(hour * 31 + (wet ? 7 : snowy ? 13 : 1));
+
+  const skies = {
+    day:   wet ? ['#9FB7C6', '#DCE6EC'] : snowy ? ['#B9D7E8', '#F1F7FB'] : ['#7CCBEB', '#DDF3FB'],
+    dawn:  wet ? ['#B6A9B5', '#E6DCDD'] : ['#F7B99A', '#FDECCB'],
+    dusk:  wet ? ['#9C93A8', '#D8C8C4'] : ['#F29F7A', '#F8D7A4'],
+    night: wet ? ['#273149', '#46506B'] : ['#2C3A68', '#5B6BA0'],
+  }[phase];
+  const sky = g.createLinearGradient(0, 0, 0, size);
+  sky.addColorStop(0, skies[0]); sky.addColorStop(1, skies[1]);
+  g.fillStyle = sky; g.fillRect(0, 0, size, size);
+
+  const circle = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x * S, y * S, r * S, 0, Math.PI * 2); g.fill(); };
+
+  // Stars + moon at night, sun otherwise (hidden behind clouds when wet)
+  if (phase === 'night') {
+    if (!wet) for (let i = 0; i < 26; i++) circle(rnd() * 100, rnd() * 55, rnd() * .5 + .3, 'rgba(255,248,214,.9)');
+    if (!wet) {
+      // Crescent moon: draw on its own canvas and cut out a bite so the sky shows through
+      const m = document.createElement('canvas'); m.width = m.height = size;
+      const mg = m.getContext('2d');
+      mg.fillStyle = '#F6E7A6'; mg.beginPath(); mg.arc(74 * S, 22 * S, 10 * S, 0, Math.PI * 2); mg.fill();
+      mg.globalCompositeOperation = 'destination-out';
+      mg.beginPath(); mg.arc(79 * S, 18 * S, 9 * S, 0, Math.PI * 2); mg.fill();
+      g.drawImage(m, 0, 0);
+    }
+  } else if (!wet) {
+    const sy = phase === 'day' ? 22 : 44;
+    circle(74, sy, 14, 'rgba(255,236,160,.45)');
+    circle(74, sy, 10, phase === 'day' ? '#FFD84D' : '#FFC27A');
+  }
+
+  // Clouds
+  const cloud = (x, y, s, col) => { circle(x, y, 6 * s, col); circle(x + 7 * s, y - 3 * s, 7 * s, col); circle(x + 14 * s, y, 6 * s, col); g.fillRect((x) * S, y * S, 14 * s * S, 6 * s * S); };
+  const cloudCol = phase === 'night' ? '#56638F' : wet ? '#ECF1F5' : '#FFFFFF'; // opaque so overlapping puffs blend cleanly
+  if (wet || snowy) { cloud(8, 20, 1.3, cloudCol); cloud(50, 14, 1.6, cloudCol); cloud(70, 30, 1.1, cloudCol); }
+  else { cloud(10, 30, .9, cloudCol); cloud(42, 16, .7, cloudCol); }
+
+  // Rolling hills
+  const hillA = snowy ? '#F3F7FB' : phase === 'night' ? '#3E6A56' : wet ? '#7FAE7A' : '#8CCB7A';
+  const hillB = snowy ? '#E1EAF3' : phase === 'night' ? '#33584A' : wet ? '#6A9A69' : '#6DB96A';
+  g.fillStyle = hillA; g.beginPath(); g.ellipse(25 * S, 92 * S, 60 * S, 26 * S, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = hillB; g.beginPath(); g.ellipse(85 * S, 100 * S, 62 * S, 28 * S, 0, 0, Math.PI * 2); g.fill();
+
+  // A round little tree
+  g.fillStyle = phase === 'night' ? '#5B4632' : '#8B6A48';
+  g.fillRect(29 * S, 60 * S, 4 * S, 12 * S);
+  const leaf = phase === 'night' ? '#2F5A43' : wet ? '#4F9A5C' : '#4FAF62';
+  circle(31, 56, 9, leaf); circle(25, 60, 6, leaf); circle(37, 60, 6, leaf);
+  if (snowy) { circle(31, 50, 6, '#FFFFFF'); circle(26, 55, 3.5, '#FFFFFF'); circle(36, 55, 3.5, '#FFFFFF'); }
+  if (!snowy && phase === 'day' && !wet) { circle(28, 55, 1.4, '#E9594E'); circle(34, 58, 1.4, '#E9594E'); circle(31, 61, 1.4, '#E9594E'); }
+
+  // Rain / snow particles
+  if (wet) {
+    g.strokeStyle = phase === 'night' ? 'rgba(170,190,230,.7)' : 'rgba(255,255,255,.85)';
+    g.lineWidth = .7 * S; g.lineCap = 'round';
+    for (let i = 0; i < 46; i++) { const x = rnd() * 105, y = rnd() * 100; g.beginPath(); g.moveTo(x * S, y * S); g.lineTo((x - 1.6) * S, (y + 5) * S); g.stroke(); }
+  }
+  if (snowy) for (let i = 0; i < 60; i++) circle(rnd() * 100, rnd() * 100, rnd() * .9 + .5, 'rgba(255,255,255,.95)');
+
+  // Hour badge
+  g.fillStyle = 'rgba(255,255,255,.85)';
+  const bw = 26, bh = 10;
+  g.beginPath(); g.roundRect ? g.roundRect(6 * S, 6 * S, bw * S, bh * S, 5 * S) : g.rect(6 * S, 6 * S, bw * S, bh * S); g.fill();
+  g.fillStyle = '#4A3B2C'; g.font = `800 ${5.2 * S}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(fmtHour(hour), (6 + bw / 2) * S, (6 + bh / 2 + .3) * S);
+
+  const url = c.toDataURL('image/png');
+  artCache.set(key, url);
+  return url;
+}
+
+/* =====================================================================
+   7. WEATHER & LOCATION (open-meteo.com: forecast + geocoding, no key)
+   ===================================================================== */
+function describeWeather(code, isDay) {
+  // WMO weather codes -> description, icon and the music "kind"
+  if (code === 0) return { desc: 'Clear', icon: isDay ? 'sun' : 'moon', kind: 'sunny' };
+  if (code <= 2) return { desc: 'Partly cloudy', icon: isDay ? 'partly' : 'cloud', kind: 'sunny' };
+  if (code === 3) return { desc: 'Cloudy', icon: 'cloud', kind: 'sunny' };
+  if (code === 45 || code === 48) return { desc: 'Foggy', icon: 'fog', kind: 'sunny' };
+  if (code >= 51 && code <= 57) return { desc: 'Drizzle', icon: 'rain', kind: 'rainy' };
+  if (code >= 61 && code <= 67) return { desc: 'Rain', icon: 'rain', kind: 'rainy' };
+  if (code >= 71 && code <= 77) return { desc: 'Snow', icon: 'snow', kind: 'snowy' };
+  if (code >= 80 && code <= 82) return { desc: 'Showers', icon: 'rain', kind: 'rainy' };
+  if (code === 85 || code === 86) return { desc: 'Snow showers', icon: 'snow', kind: 'snowy' };
+  if (code >= 95) return { desc: 'Thunderstorm', icon: 'storm', kind: 'rainy' };
+  return { desc: 'Weather', icon: 'cloud', kind: 'sunny' };
+}
+
+const useFahrenheit = /^en-(US|LR)$|^my/.test(navigator.language || '');
+
+async function fetchWeather() {
+  if (!state.location) { renderWeather(); return; }
+  const { lat, lon } = state.location;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
+    `&current=temperature_2m,weather_code,is_day&timezone=auto${useFahrenheit ? '&temperature_unit=fahrenheit' : ''}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const cur = data.current;
+    const info = describeWeather(cur.weather_code, cur.is_day);
+    state.weather = { code: cur.weather_code, temp: Math.round(cur.temperature_2m), unit: useFahrenheit ? '°F' : '°C', isDay: cur.is_day, ...info };
+  } catch (e) {
+    console.warn('Weather fetch failed', e);
+    if (!state.weather) toast('Couldn’t reach the weather service. Using sunny music for now.', 'error');
+  }
+  renderWeather();
+  checkContext();
+}
+
+function weatherKind() { return state.weatherOverride || (state.weather && state.weather.kind) || 'sunny'; }
+
+function setLocation(loc) {
+  state.location = loc;
+  saveSoon();
+  renderLocation();
+  fetchWeather();
+}
+
+function useGeolocation() {
+  const status = $('#locStatus');
+  if (!('geolocation' in navigator)) { status.textContent = 'Location isn’t available in this browser. Try searching instead.'; return; }
+  if (!window.isSecureContext) { status.textContent = 'Your browser only shares location on https or localhost. Please search for your town instead.'; return; }
+  status.textContent = 'Finding you…';
+  navigator.geolocation.getCurrentPosition(
+    (pos) => { setLocation({ lat: pos.coords.latitude, lon: pos.coords.longitude, name: 'My location' }); status.textContent = ''; $('#locDialog').close(); toast('Location set. Fetching your weather…', 'ok'); },
+    (err) => { status.textContent = err.code === 1 ? 'Permission denied. You can search for your town instead.' : 'Couldn’t get your location. Try searching instead.'; },
+    { timeout: 12000, maximumAge: 3600000 }
+  );
+}
+
+async function searchCity(q) {
+  const list = $('#cityResults'), status = $('#locStatus');
+  list.innerHTML = '';
+  if (!q.trim()) return;
+  status.textContent = 'Searching…';
+  try {
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=6&language=en&format=json`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const results = data.results || [];
+    status.textContent = results.length ? '' : 'No places found. Try another spelling.';
+    results.forEach(r => {
+      const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+      const b = el('button', { type: 'button', textContent: label });
+      b.addEventListener('click', () => { setLocation({ lat: r.latitude, lon: r.longitude, name: r.name }); $('#locDialog').close(); });
+      list.append(el('li', {}, b));
+    });
+  } catch (e) {
+    status.textContent = 'Search failed. Check your internet connection.';
+  }
+}
+
+/* =====================================================================
+   8. CLOCK + HOURLY SCHEDULER
+   ===================================================================== */
+function tickClock() {
+  const now = new Date();
+  const h = now.getHours(), m = now.getMinutes();
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  $('#clockTime').innerHTML = `${h12}:${String(m).padStart(2, '0')}<span class="ampm">${h < 12 ? 'AM' : 'PM'}</span>`;
+  $('#clockDate').textContent = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  checkContext();
+}
+
+function currentContext() { return { hour: new Date().getHours(), weather: weatherKind() }; }
+
+// Called every second and after weather changes: switches songs on a new hour/weather.
+function checkContext(force = false) {
+  const ctx = currentContext();
+  const key = `${ctx.hour}|${ctx.weather}`;
+  if (key === state.contextKey && !force) return;
+  const first = !state.contextKey;
+  state.contextKey = key;
+  if (!force) state.autoPickIndex = 0;
+  if (first || state.mode !== 'auto' || !state.tracks.length) { renderNowPlaying(); return; }
+  const pick = rankedCandidates(ctx)[0];
+  if (!pick) return;
+  if (pick.id !== state.currentId) {
+    if (state.playing) loadTrack(pick.id, { autoplay: true, fade: true });
+    else loadTrack(pick.id, { autoplay: false });
+  } else {
+    renderNowPlaying();
+  }
+}
+
+/* =====================================================================
+   9. TRACK SELECTION (hour + weather matching)
+   ===================================================================== */
+// Returns playable tracks best-first for the given hour/weather.
+function rankedCandidates(ctx) {
+  const ok = state.tracks.filter(t => !t.broken);
+  const score = (t) => {
+    if (t.hour != null && t.hour !== ctx.hour) return -100;       // song for another hour
+    let s = t.hour === ctx.hour ? 10 : 0;                         // exact hour wins
+    if (t.weather === ctx.weather) s += 5;                         // exact weather
+    else if (t.weather == null) s += 3;                            // any-weather song
+    else if (t.weather === 'sunny') s += 1;                        // sunny is the fallback version
+    else s -= 4;                                                   // wrong bad-weather version
+    return s;
+  };
+  const scored = ok.map((t, i) => ({ t, s: score(t), i }));
+  let pool = scored.filter(x => x.s > -100);
+  if (!pool.length) pool = scored;                                 // nothing fits: play anything
+  pool.sort((a, b) => b.s - a.s || a.i - b.i);
+  return pool.map(x => x.t);
+}
+
+function playlistNeighbour(dir) {
+  const ok = state.tracks.filter(t => !t.broken);
+  if (!ok.length) return null;
+  if (state.shuffle && dir > 0) {
+    if (ok.length === 1) return ok[0];
+    const recent = new Set(state.history.slice(-Math.min(ok.length - 1, 8)));
+    const fresh = ok.filter(t => t.id !== state.currentId && !recent.has(t.id));
+    const pool = fresh.length ? fresh : ok.filter(t => t.id !== state.currentId);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  const idx = ok.findIndex(t => t.id === state.currentId);
+  let n = idx + dir;
+  if (n >= ok.length) { if (state.repeat === 'off' && dir > 0) return null; n = 0; }
+  if (n < 0) n = ok.length - 1;
+  return ok[n];
+}
+
+/* =====================================================================
+   10. AUDIO ENGINE (howler.js with HTML5 <audio> + Web Audio analyser)
+   ===================================================================== */
+let analyser = null, freqData = null;
+let analyserAllowed = !IS_IOS; // iOS stops routed <audio> on lock screen, so skip it there
+const sourceNodes = new WeakMap();
+
+function hookAnalyser(howl) {
+  if (!analyserAllowed || !window.Howler || !Howler.ctx) return;
+  try {
+    const sound = howl._sounds && howl._sounds[0];
+    const node = sound && sound._node;
+    if (!node || !(node instanceof HTMLMediaElement)) return;
+    if (!analyser) {
+      analyser = Howler.ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.82;
+      analyser.connect(Howler.ctx.destination);
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+    }
+    if (!sourceNodes.has(node)) {
+      const src = Howler.ctx.createMediaElementSource(node);
+      src.connect(analyser);
+      sourceNodes.set(node, src);
+    }
+    if (Howler.ctx.state === 'suspended') Howler.ctx.resume();
+  } catch (e) {
+    console.warn('Visualizer disabled:', e);
+    analyserAllowed = false;
+  }
+}
+
+function applyVolume() {
+  Howler.volume(state.muted ? 0 : state.volume);
+  const v = $('#volume');
+  v.value = Math.round(state.volume * 100);
+  v.style.setProperty('--pct', `${state.muted ? 0 : state.volume * 100}%`);
+  $('#muteBtn').innerHTML = state.muted || state.volume === 0 ? ICONS.mute : ICONS.vol;
+  $('#muteBtn').setAttribute('aria-label', state.muted ? 'Unmute' : 'Mute');
+}
+
+function shouldLoop() { return state.mode === 'auto' || state.repeat === 'one'; }
+
+function loadTrack(id, { autoplay = false, fade = false, startAt = 0 } = {}) {
+  const t = byId(id);
+  if (!t) return;
+  const old = state.howl;
+  if (old) {
+    if (fade && state.playing) {
+      old.fade(old.volume(), 0, FADE_MS);
+      setTimeout(() => { old.stop(); old.unload(); }, FADE_MS + 80);
+    } else { old.stop(); old.unload(); }
+  }
+  if (state.currentId && state.currentId !== id) { state.history.push(state.currentId); state.history = state.history.slice(-50); }
+  state.currentId = id;
+  state.playing = false;
+
+  const howl = new Howl({
+    src: [t.url],
+    format: [t.format],
+    html5: true,
+    preload: true,
+    loop: shouldLoop(),
+    volume: fade && autoplay ? 0 : 1,
+    onload() { if (howl !== state.howl) return; renderProgress(true); updatePositionState(); },
+    onloaderror(_, err) { if (howl === state.howl) handleTrackError(t, err); },
+    onplayerror() {
+      if (howl !== state.howl) return;
+      // Usually autoplay was blocked: wait for the user's next tap.
+      howl.once('unlock', () => howl.play());
+    },
+    onplay() { if (howl !== state.howl) return; state.playing = true; hookAnalyser(howl); syncPlayUI(); renderList(); },
+    onpause() { if (howl !== state.howl) return; state.playing = false; syncPlayUI(); renderList(); saveSettings(); },
+    onstop() { if (howl !== state.howl) return; state.playing = false; syncPlayUI(); },
+    onend() { if (howl === state.howl && !howl.loop()) onTrackEnded(); },
+  });
+  state.howl = howl;
+  hookAnalyser(howl);
+  if (startAt > 0) howl.seek(startAt);
+  if (autoplay) {
+    state.wantPlay = true;
+    howl.play();
+    if (fade) howl.fade(0, 1, FADE_MS);
+  }
+  renderNowPlaying();
+  renderList();
+  updateMediaSession();
+  saveSoon();
+}
+
+function handleTrackError(t, err) {
+  t.broken = true;
+  t.error = 'Can’t be played';
+  const reason = err === 4 ? 'this browser can’t decode its format' : 'the file may be damaged';
+  toast(`Couldn’t play “${t.title || t.name}” — ${reason}. Skipping it.`, 'error');
+  state.playing = false;
+  if (state.howl) { state.howl.unload(); state.howl = null; }
+  renderList();
+  const next = state.mode === 'auto' ? rankedCandidates(currentContext())[0] : playlistNeighbour(1);
+  if (next && !next.broken) loadTrack(next.id, { autoplay: state.wantPlay });
+  else { state.currentId = null; renderNowPlaying(); syncPlayUI(); toast('None of the songs could be played.', 'error'); }
+}
+
+function onTrackEnded() {
+  const next = playlistNeighbour(1);
+  if (next) loadTrack(next.id, { autoplay: true });
+  else { state.playing = false; state.wantPlay = false; syncPlayUI(); }
+}
+
+// Start music when nothing is loaded yet
+function startFresh() {
+  let target = null;
+  if (state.mode === 'auto') {
+    const ranked = rankedCandidates(currentContext());
+    target = ranked[state.autoPickIndex % Math.max(1, ranked.length)] || ranked[0];
+  } else {
+    target = byId(state.lastTrackId) || state.tracks.find(t => !t.broken);
+  }
+  if (target) loadTrack(target.id, { autoplay: true });
+}
+
+function togglePlay() {
+  if (!state.tracks.length) {
+    toast('Your playlist is empty. Add some music first!', 'error');
+    $('#addBtn').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 450 });
+    return;
+  }
+  if (!state.tracks.some(t => !t.broken)) { toast('None of the songs in your list can be played.', 'error'); return; }
+  try { if (Howler.ctx && Howler.ctx.state === 'suspended') Howler.ctx.resume(); } catch (e) {}
+  if (!state.howl) { startFresh(); return; }
+  if (state.howl.playing()) { state.wantPlay = false; state.howl.pause(); }
+  else { state.wantPlay = true; state.howl.play(); }
+}
+
+function next() {
+  if (!state.tracks.length) return togglePlay();
+  let t;
+  if (state.mode === 'auto') {
+    const ranked = rankedCandidates(currentContext());
+    if (!ranked.length) return;
+    state.autoPickIndex = (ranked.findIndex(x => x.id === state.currentId) + 1) % ranked.length;
+    t = ranked[state.autoPickIndex];
+  } else {
+    t = playlistNeighbour(1) || state.tracks.find(x => !x.broken);
+  }
+  if (t) loadTrack(t.id, { autoplay: state.playing || state.wantPlay });
+}
+
+function prev() {
+  if (state.howl && (+state.howl.seek() || 0) > 3) { state.howl.seek(0); return; }
+  let t = null;
+  while (state.history.length && !t) { const id = state.history.pop(); const c = byId(id); if (c && !c.broken) t = c; }
+  if (!t) t = state.mode === 'auto' ? null : playlistNeighbour(-1);
+  if (t) {
+    const wasPlaying = state.playing || state.wantPlay;
+    const cur = state.currentId;
+    loadTrack(t.id, { autoplay: wasPlaying });
+    state.history = state.history.filter(x => x !== cur); // going back shouldn't add to history
+  } else if (state.howl) state.howl.seek(0);
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  state.autoPickIndex = 0;
+  if (state.howl) state.howl.loop(shouldLoop());
+  if (mode === 'auto' && state.tracks.length) {
+    const best = rankedCandidates(currentContext())[0];
+    if (best && best.id !== state.currentId) loadTrack(best.id, { autoplay: state.playing, fade: state.playing });
+  }
+  renderModes(); renderNowPlaying(); saveSoon();
+}
+
+/* =====================================================================
+   11. MEDIA SESSION (OS media keys, lock screen, notification controls)
+   ===================================================================== */
+function updateMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const t = byId(state.currentId);
+  try {
+    if (!t) { navigator.mediaSession.metadata = null; return; }
+    const ctx = currentContext();
+    const art = t.artUrl
+      ? [{ src: t.artUrl, sizes: '512x512', type: t.artBlob.type || 'image/jpeg' }]
+      : [{ src: placeholderArt(t.hour ?? ctx.hour, t.weather || ctx.weather, 512), sizes: '512x512', type: 'image/png' }];
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: displayTitle(t), artist: t.artist || 'Weather Player', album: contextLabel(), artwork: art,
+    });
+  } catch (e) { /* older browsers */ }
+}
+function updatePositionState() {
+  if (!('mediaSession' in navigator) || !state.howl) return;
+  try {
+    const d = state.howl.duration();
+    if (d > 0) navigator.mediaSession.setPositionState({ duration: d, playbackRate: 1, position: Math.min(d, +state.howl.seek() || 0) });
+  } catch (e) {}
+}
+function setupMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const set = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) {} };
+  set('play', () => { if (!state.howl || !state.howl.playing()) togglePlay(); });
+  set('pause', () => { if (state.howl && state.howl.playing()) togglePlay(); });
+  set('stop', () => { if (state.howl) { state.wantPlay = false; state.howl.stop(); } });
+  set('nexttrack', next);
+  set('previoustrack', prev);
+  set('seekto', (d) => { if (state.howl && d.seekTime != null) { state.howl.seek(d.seekTime); updatePositionState(); } });
+}
+
+/* =====================================================================
+   12. UI RENDERING
+   ===================================================================== */
+const byId = (id) => state.tracks.find(t => t.id === id);
+const displayTitle = (t) => t.title || cleanName(t.name);
+const tagLabel = (t) => (t.hour == null && !t.weather) ? 'Any time' :
+  [t.hour != null ? fmtHour(t.hour) : 'Any hour', t.weather ? cap(t.weather) : null].filter(Boolean).join(' · ');
+function contextLabel() { const c = currentContext(); return `${fmtHour(c.hour)} · ${cap(c.weather)}`; }
+
+function renderWeather() {
+  const w = state.weather;
+  $('#weatherIcon').innerHTML = WICONS[w ? w.icon : 'partly'];
+  $('#weatherTemp').textContent = w ? `${w.temp}${w.unit}` : '--';
+  $('#weatherDesc').textContent = w ? w.desc : (state.location ? 'Loading…' : 'Set your location');
+}
+function renderLocation() { $('#locationName').textContent = state.location ? state.location.name : 'Set location'; }
+
+let currentArtSrc = '';
+function renderNowPlaying() {
+  const t = byId(state.currentId);
+  const ctx = currentContext();
+  const art = $('#art');
+  const src = t && t.artUrl ? t.artUrl : placeholderArt(t ? (t.hour ?? ctx.hour) : ctx.hour, t ? (t.weather || ctx.weather) : ctx.weather, 640);
+  if (src !== currentArtSrc) {
+    currentArtSrc = src;
+    art.classList.add('fading');
+    setTimeout(() => { art.src = src; art.onload = () => art.classList.remove('fading'); }, 180);
+  }
+  art.alt = t && t.artUrl ? `Album art for ${displayTitle(t)}` : `Illustration for ${contextLabel()}`;
+  $('#trackTitle').textContent = t ? displayTitle(t) : (state.tracks.length ? 'Ready when you are' : 'Nothing playing yet');
+  $('#trackArtist').textContent = t ? (t.artist || tagLabel(t)) : (state.tracks.length ? 'Press play to start' : 'Add some music to get started');
+
+  const chip = $('#contextChip');
+  chip.innerHTML = '';
+  if (state.mode === 'auto' && state.tracks.length) {
+    const exact = t && t.hour === ctx.hour;
+    const c = el('span', { className: 'chip' + (t && (!exact || (t.weather && t.weather !== ctx.weather)) ? ' warn' : '') });
+    c.textContent = !t ? `Hourly · ${contextLabel()}` :
+      exact && t.weather && t.weather !== ctx.weather ? `♪ The ${fmtHour(ctx.hour)} song (no ${ctx.weather} version yet)` :
+      exact ? `♪ The ${fmtHour(ctx.hour)} ${ctx.weather} song` :
+      `No ${fmtHour(ctx.hour)} song yet — playing from your mix`;
+    chip.append(c);
+  } else if (state.mode === 'playlist' && t) {
+    chip.append(el('span', { className: 'chip', textContent: 'Playlist mode' }));
+  }
+  renderProgress(true);
+  syncPlayUI();
+}
+
+function syncPlayUI() {
+  const playing = state.playing;
+  const b = $('#playBtn');
+  b.innerHTML = playing ? ICONS.pause : ICONS.play;
+  b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  document.body.classList.toggle('paused', !playing);
+  if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = state.howl ? (playing ? 'playing' : 'paused') : 'none'; } catch (e) {}
+  document.title = playing && state.currentId ? `♪ ${displayTitle(byId(state.currentId))} — Weather Player` : 'Animal Crossing Weather Player';
+  updatePositionState();
+}
+
+let seeking = false;
+function renderProgress(force) {
+  if (seeking && !force) return;
+  const h = state.howl;
+  const dur = h ? h.duration() : 0;
+  const cur = h ? (+h.seek() || 0) : 0;
+  const s = $('#seek');
+  const pct = dur ? (cur / dur) : 0;
+  s.value = Math.round(pct * 1000);
+  s.style.setProperty('--pct', `${pct * 100}%`);
+  $('#timeCur').textContent = fmtTime(cur);
+  $('#timeDur').textContent = fmtTime(dur);
+}
+
+function renderModes() {
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+  const pl = state.mode === 'playlist';
+  const sh = $('#shuffleBtn'), rp = $('#repeatBtn');
+  sh.disabled = !pl; rp.disabled = !pl;
+  sh.title = pl ? 'Shuffle' : 'Hourly mode loops the song for this hour';
+  rp.title = pl ? `Repeat: ${state.repeat}` : 'Hourly mode loops the song for this hour';
+  sh.setAttribute('aria-pressed', String(state.shuffle));
+  rp.setAttribute('aria-pressed', String(state.repeat !== 'off'));
+  rp.innerHTML = state.repeat === 'one' ? ICONS.repeatOne : ICONS.repeat;
+  rp.setAttribute('aria-label', `Repeat ${state.repeat}`);
+  document.querySelectorAll('#weatherOverride button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.w === state.weatherOverride)));
+}
+
+function renderList() {
+  const list = $('#list');
+  const n = state.tracks.length;
+  $('#trackCount').textContent = n ? `(${n})` : '';
+  $('#emptyState').hidden = n > 0;
+  $('#clearBtn').hidden = n === 0;
+  list.innerHTML = '';
+  const ctx = currentContext();
+  state.tracks.forEach((t) => {
+    const li = el('li', { className: 'row' + (t.id === state.currentId ? ' active' : '') + (t.broken ? ' broken' : '') });
+    li.draggable = true;
+    li.dataset.id = t.id;
+
+    const handle = el('span', { className: 'handle', title: 'Drag to reorder' }); handle.innerHTML = ICONS.grip;
+    const thumb = el('img', { className: 'thumb', alt: '', loading: 'lazy',
+      src: t.artUrl || placeholderArt(t.hour ?? 12, t.weather || 'sunny', 96) });
+    const text = el('div', { className: 'row-text' });
+    const title = el('div', { className: 'row-title' });
+    if (t.id === state.currentId && state.playing) {
+      const bars = el('span', { className: 'playing-bars' }); bars.innerHTML = '<i></i><i></i><i></i>'; title.append(bars);
+    }
+    title.append(displayTitle(t));
+    const sub = el('div', { className: 'row-sub' });
+    if (t.error) sub.append(el('span', { className: 'err', textContent: t.error }));
+    else sub.textContent = [t.artist, t.format.toUpperCase()].filter(Boolean).join(' · ');
+    text.append(title, sub);
+
+    const tag = el('button', { type: 'button', className: 'tag-btn' + (t.hour == null && !t.weather ? ' any' : ''), textContent: tagLabel(t), title: 'Change when this song plays' });
+    if (t.hour === ctx.hour) tag.style.outline = '2px solid var(--leaf)';
+    tag.addEventListener('click', (e) => { e.stopPropagation(); state.editingId = state.editingId === t.id ? null : t.id; renderList(); });
+
+    const rm = el('button', { type: 'button', className: 'icon-btn remove-btn' }); rm.innerHTML = ICONS.x;
+    rm.setAttribute('aria-label', `Remove ${displayTitle(t)}`);
+    rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(t.id); });
+
+    li.append(handle, thumb, text, tag, rm);
+    if (state.editingId === t.id) li.append(tagEditor(t));
+
+    li.addEventListener('click', () => {
+      if (t.broken) { toast('This file can’t be played. Try removing and re-adding it.', 'error'); return; }
+      if (t.id === state.currentId && state.howl) { togglePlay(); return; }
+      try { if (Howler.ctx && Howler.ctx.state === 'suspended') Howler.ctx.resume(); } catch (e) {}
+      loadTrack(t.id, { autoplay: true });
+    });
+    // Drag to reorder
+    li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-acwp-id', t.id); e.dataTransfer.effectAllowed = 'move'; li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => li.classList.remove('dragging'));
+    li.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-acwp-id')) { e.preventDefault(); li.classList.add('drag-over'); } });
+    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+    li.addEventListener('drop', (e) => {
+      const from = e.dataTransfer.getData('text/x-acwp-id');
+      if (!from) return;
+      e.preventDefault(); e.stopPropagation();
+      li.classList.remove('drag-over');
+      moveTrack(from, t.id);
+    });
+    list.append(li);
+  });
+}
+
+function tagEditor(t) {
+  const wrap = el('div', { className: 'tag-editor' });
+  wrap.addEventListener('click', e => e.stopPropagation());
+  const hourSel = el('select', { ariaLabel: 'Hour' });
+  hourSel.append(el('option', { value: '', textContent: 'Any hour' }));
+  for (let h = 0; h < 24; h++) hourSel.append(el('option', { value: String(h), textContent: fmtHour(h) }));
+  hourSel.value = t.hour == null ? '' : String(t.hour);
+  const wSel = el('select', { ariaLabel: 'Weather' });
+  [['', 'Any weather'], ['sunny', 'Sunny'], ['rainy', 'Rainy'], ['snowy', 'Snowy']].forEach(([v, l]) => wSel.append(el('option', { value: v, textContent: l })));
+  wSel.value = t.weather || '';
+  const onChange = () => {
+    t.hour = hourSel.value === '' ? null : +hourSel.value;
+    t.weather = wSel.value || null;
+    DB.put(t);
+    checkContext(true); // re-evaluate what should be playing
+    renderList();
+  };
+  hourSel.addEventListener('change', onChange);
+  wSel.addEventListener('change', onChange);
+  const done = el('button', { type: 'button', className: 'btn', textContent: 'Done' });
+  done.addEventListener('click', () => { state.editingId = null; renderList(); });
+  wrap.append(hourSel, wSel, done);
+  return wrap;
+}
+
+function moveTrack(fromId, toId) {
+  if (fromId === toId) return;
+  const from = state.tracks.findIndex(t => t.id === fromId);
+  const to = state.tracks.findIndex(t => t.id === toId);
+  if (from < 0 || to < 0) return;
+  const [t] = state.tracks.splice(from, 1);
+  state.tracks.splice(to, 0, t);
+  renderList(); saveSoon();
+}
+
+function removeTrack(id) {
+  const i = state.tracks.findIndex(t => t.id === id);
+  if (i < 0) return;
+  const [t] = state.tracks.splice(i, 1);
+  if (state.currentId === id) {
+    if (state.howl) { state.howl.stop(); state.howl.unload(); }
+    state.howl = null; state.currentId = null; state.playing = false;
+    renderNowPlaying();
+  }
+  URL.revokeObjectURL(t.url);
+  if (t.artUrl) URL.revokeObjectURL(t.artUrl);
+  DB.remove(id);
+  renderList(); saveSoon();
+}
+
+async function clearAll() {
+  if (!confirm('Remove all songs from the player? Your files on disk are not touched.')) return;
+  if (state.howl) { state.howl.stop(); state.howl.unload(); }
+  state.tracks.forEach(t => { URL.revokeObjectURL(t.url); if (t.artUrl) URL.revokeObjectURL(t.artUrl); });
+  state.tracks = []; state.howl = null; state.currentId = null; state.playing = false; state.history = [];
+  await DB.clear();
+  renderList(); renderNowPlaying(); updateMediaSession(); saveSoon();
+}
+
+/* Toasts */
+function toast(msg, kind = '') {
+  const t = el('div', { className: 'toast ' + kind, textContent: msg });
+  $('#toasts').append(t);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, kind === 'error' ? 6000 : 3200);
+  while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+}
+
+/* =====================================================================
+   13. VISUALIZER (frequency bars from AnalyserNode)
+   ===================================================================== */
+const viz = $('#viz');
+const vctx = viz.getContext('2d');
+const BAR_COUNT = 28;
+const barLevels = new Float32Array(BAR_COUNT);
+let lastSave = 0;
+
+function sizeViz() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viz.width = Math.round(viz.clientWidth * dpr);
+  viz.height = Math.round(viz.clientHeight * dpr);
+}
+
+function drawViz(now) {
+  const w = viz.width, h = viz.height;
+  vctx.clearRect(0, 0, w, h);
+  const live = state.playing && analyser && freqData;
+  if (live) analyser.getByteFrequencyData(freqData);
+  const usable = freqData ? Math.floor(freqData.length * 0.72) : 0; // skip the mostly-empty top end
+  for (let i = 0; i < BAR_COUNT; i++) {
+    let target = 0;
+    if (live) {
+      const a = Math.floor(Math.pow(i / BAR_COUNT, 1.4) * usable);
+      const b = Math.max(a + 1, Math.floor(Math.pow((i + 1) / BAR_COUNT, 1.4) * usable));
+      let sum = 0; for (let k = a; k < b; k++) sum += freqData[k];
+      target = sum / (b - a) / 255;
+    } else if (state.playing) {
+      // Gentle animation when the analyser is unavailable (e.g. iOS)
+      target = 0.25 + 0.2 * Math.sin(now / 380 + i * 0.7) * Math.sin(now / 910 + i * 0.3);
+    }
+    barLevels[i] += (target - barLevels[i]) * (target > barLevels[i] ? 0.5 : 0.12);
+  }
+  const gap = w / BAR_COUNT;
+  const bw = gap * 0.56;
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const v = Math.max(0.04, barLevels[i]);
+    const bh = v * h * 0.92;
+    const x = i * gap + (gap - bw) / 2;
+    const y = h - bh;
+    const hue = 120 - (i / BAR_COUNT) * 40; // leaf green -> teal
+    vctx.fillStyle = `hsla(${hue + 20}, 55%, ${62 - v * 8}%, .88)`;
+    vctx.beginPath();
+    if (vctx.roundRect) vctx.roundRect(x, y, bw, bh, [bw / 2, bw / 2, 0, 0]); else vctx.rect(x, y, bw, bh);
+    vctx.fill();
+  }
+}
+
+function frame(now) {
+  drawViz(now);
+  if (state.howl && state.playing) {
+    renderProgress(false);
+    if (now - lastSave > 4000) { lastSave = now; saveSettings(); updatePositionState(); }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   14. ADDING FILES (file picker + drag & drop) with format checks
+   ===================================================================== */
+async function addFiles(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  let added = 0;
+  const rejected = [];
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const format = FORMATS[ext];
+    if (!format) { rejected.push(`${file.name} (unsupported format)`); continue; }
+    if (!Howler.codecs(format)) { rejected.push(`${file.name} (this browser can’t play .${ext})`); continue; }
+    const meta = await readMetadata(file);
+    const tags = parseNameTags(file.name);
+    const t = {
+      id: uid(), name: file.name, format, blob: file, url: URL.createObjectURL(file),
+      title: meta.title, artist: meta.artist, artBlob: meta.artBlob,
+      artUrl: meta.artBlob ? URL.createObjectURL(meta.artBlob) : null,
+      hour: tags.hour, weather: tags.weather, broken: false, error: null,
+    };
+    state.tracks.push(t);
+    DB.put(t);
+    added++;
+  }
+  if (rejected.length) toast(`Skipped ${rejected.length} file${rejected.length > 1 ? 's' : ''}: ${rejected.slice(0, 3).join(', ')}${rejected.length > 3 ? '…' : ''}`, 'error');
+  if (added) {
+    const tagged = state.tracks.filter(t => t.hour != null).length;
+    toast(`Added ${added} song${added > 1 ? 's' : ''}${tagged ? ` · ${tagged} with an hour` : ''}`, 'ok');
+    checkContext(true);
+    if (!state.currentId) {
+      const first = state.mode === 'auto' ? rankedCandidates(currentContext())[0] : state.tracks[0];
+      if (first) loadTrack(first.id, { autoplay: false });
+    }
+  }
+  renderList(); saveSoon();
+}
+
+function setupDragAndDrop() {
+  const overlay = $('#dropOverlay');
+  let depth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; depth++; overlay.classList.add('show'); });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay.classList.remove('show'); });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; overlay.classList.remove('show');
+    addFiles(e.dataTransfer.files);
+  });
+}
+
+/* =====================================================================
+   15. EVENT WIRING + STARTUP
+   ===================================================================== */
+function wireUI() {
+  $('#prevBtn').innerHTML = ICONS.prev;
+  $('#nextBtn').innerHTML = ICONS.next;
+  $('#shuffleBtn').innerHTML = ICONS.shuffle;
+
+  $('#playBtn').addEventListener('click', togglePlay);
+  $('#nextBtn').addEventListener('click', next);
+  $('#prevBtn').addEventListener('click', prev);
+
+  const vol = $('#volume');
+  vol.addEventListener('input', () => { state.volume = vol.value / 100; state.muted = false; applyVolume(); saveSoon(); });
+  $('#muteBtn').addEventListener('click', () => { state.muted = !state.muted; if (!state.muted && state.volume === 0) state.volume = 0.5; applyVolume(); saveSoon(); });
+
+  const seek = $('#seek');
+  seek.addEventListener('input', () => {
+    seeking = true;
+    const d = state.howl ? state.howl.duration() : 0;
+    $('#timeCur').textContent = fmtTime(d * seek.value / 1000);
+    seek.style.setProperty('--pct', `${seek.value / 10}%`);
+  });
+  seek.addEventListener('change', () => {
+    if (state.howl) { state.howl.seek(state.howl.duration() * seek.value / 1000); updatePositionState(); }
+    seeking = false;
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('#shuffleBtn').addEventListener('click', () => { state.shuffle = !state.shuffle; renderModes(); saveSoon(); });
+  $('#repeatBtn').addEventListener('click', () => {
+    state.repeat = { off: 'all', all: 'one', one: 'off' }[state.repeat];
+    if (state.howl) state.howl.loop(shouldLoop());
+    renderModes(); saveSoon();
+  });
+  document.querySelectorAll('#weatherOverride button').forEach(b => b.addEventListener('click', () => {
+    state.weatherOverride = b.dataset.w; renderModes(); checkContext(); renderNowPlaying(); renderList(); saveSoon();
+  }));
+
+  const input = $('#fileInput');
+  const pick = () => input.click();
+  $('#addBtn').addEventListener('click', pick);
+  $('#addBtn2').addEventListener('click', pick);
+  $('#emptyState').addEventListener('click', (e) => { if (e.target === $('#emptyState')) pick(); });
+  input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+  $('#clearBtn').addEventListener('click', clearAll);
+
+  const dlg = $('#locDialog');
+  const openLoc = () => { $('#locStatus').textContent = ''; $('#cityResults').innerHTML = ''; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); setTimeout(() => $('#cityInput').focus(), 50); };
+  $('#locationBtn').addEventListener('click', openLoc);
+  $('#weatherBtn').addEventListener('click', openLoc);
+  $('#locClose').addEventListener('click', () => dlg.close());
+  $('#geoBtn').addEventListener('click', useGeolocation);
+  $('#citySearch').addEventListener('submit', (e) => { e.preventDefault(); searchCity($('#cityInput').value); });
+
+  // Keyboard: space = play/pause, arrows = prev/next (when not typing)
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, select, textarea, dialog')) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowRight' && e.shiftKey) next();
+    else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
+  });
+
+  window.addEventListener('resize', debounce(sizeViz, 150));
+  window.addEventListener('pagehide', saveSettings);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveSettings(); else { tickClock(); if (Date.now() - lastWeather > WEATHER_REFRESH_MS) refreshWeather(); } });
+}
+
+let lastWeather = 0;
+function refreshWeather() { lastWeather = Date.now(); fetchWeather(); }
+
+async function restoreLibrary(savedOrder) {
+  await DB.open();
+  const recs = await DB.all();
+  if (!recs || !recs.length) return;
+  const order = Array.isArray(savedOrder) ? savedOrder : [];
+  recs.sort((a, b) => {
+    const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  });
+  for (const r of recs) {
+    if (!r.blob) continue;
+    state.tracks.push({
+      id: r.id, name: r.name, format: r.format, blob: r.blob, url: URL.createObjectURL(r.blob),
+      title: r.title || '', artist: r.artist || '', artBlob: r.artBlob || null,
+      artUrl: r.artBlob ? URL.createObjectURL(r.artBlob) : null,
+      hour: r.hour ?? null, weather: r.weather || null, broken: false, error: null,
+    });
+  }
+}
+
+async function init() {
+  if (!window.Howler || !window.Howl) {
+    toast('The audio engine failed to load. Please reload the page.', 'error');
+    return;
+  }
+  Howler.autoSuspend = false; // keep the AudioContext running so the visualizer path never goes silent
+  const saved = loadSettings();
+  wireUI();
+  setupDragAndDrop();
+  setupMediaSession();
+  applyVolume();
+  renderModes();
+  renderLocation();
+  renderWeather();
+  sizeViz();
+  tickClock();
+  setInterval(tickClock, 1000);
+  setInterval(refreshWeather, WEATHER_REFRESH_MS);
+  requestAnimationFrame(frame);
+
+  await restoreLibrary(saved.order);
+  // Cue the last song (and position) if it still fits; otherwise the best song for now.
+  if (state.tracks.length) {
+    let id = null, pos = 0;
+    const last = byId(state.lastTrackId);
+    if (state.mode === 'playlist' && last) { id = last.id; pos = state.lastPosition; }
+    else if (state.mode === 'auto') {
+      const ranked = rankedCandidates(currentContext());
+      if (last && ranked[0] && (ranked[0].id === last.id)) { id = last.id; pos = state.lastPosition; }
+      else if (ranked[0]) id = ranked[0].id;
+    }
+    if (id) loadTrack(id, { autoplay: false, startAt: pos });
+  }
+  renderList();
+  renderNowPlaying();
+  refreshWeather();
+  if (!state.location) setTimeout(() => toast('Tip: tap the weather to set your town for live weather music.'), 1200);
+}
+
+init();
+})();
+</script>
+</body>
+</html>
