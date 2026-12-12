@@ -1,0 +1,8 @@
+services:
+  weather-player:
+    build: .
+    image: ac-weather-player:latest
+    container_name: ac-weather-player
+    ports:
+      - "4664:80"
+    restart: unless-stopped

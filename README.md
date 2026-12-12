@@ -30,7 +30,15 @@ How a song is chosen: a song for this hour beats a song with no hour. For the we
 
 ## Run with Docker
 
-Build and run:
+The repo includes a `docker-compose.yml`. From the repo folder:
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:4664. To change the port, edit the left number in `ports` (for example `"5000:80"`).
+
+Without Compose:
 
 ```bash
 docker build -t ac-weather-player .
@@ -40,11 +48,9 @@ docker build -t ac-weather-player .
 docker run -d --name ac-weather-player -p 4664:80 --restart unless-stopped ac-weather-player
 ```
 
-Then open http://localhost:4664.
-
 ### docker-compose.yml
 
-Put this next to `Dockerfile`, `nginx.conf` and `index.html`, then run `docker compose up -d --build`:
+The same file, if you'd rather paste it somewhere else (keep it next to `Dockerfile`, `nginx.conf` and `index.html`):
 
 ```yaml
 services:
