@@ -57,6 +57,7 @@ services:
   animal-crossing-weather-player:
     build: .
     image: animal-crossing-weather-player:latest
+    pull_policy: build
     container_name: animal-crossing-weather-player
     ports:
       - "4664:80"
