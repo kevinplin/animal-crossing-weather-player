@@ -5,11 +5,21 @@ services:
     pull_policy: build
     container_name: animal-crossing-weather-player
     ports:
-      - "4664:80"
+      - "4664:8080"
     volumes:
       # Your music folder (left side) is shown to the app as /music (read-only).
       # ./music is a "music" folder next to this file. To use a folder elsewhere
       # on the NAS, put its full path on the left, for example:
       #   - "/volume1/Music/Animal Crossing:/music:ro"
       - "./music:/music:ro"
+      # Songs added with "Add music", plus song hours, playlist order and the
+      # weather location. Keep this folder to keep them across updates.
+      - "./data:/data"
+    environment:
+      # How often to look for new songs in the music folder (Go duration, 0 = never).
+      RESCAN_INTERVAL: "30m"
+      # Set to "false" to turn off adding songs through the page.
+      UPLOADS: "true"
+      # Largest song that can be added through the page, in MB.
+      MAX_UPLOAD_MB: "1024"
     restart: unless-stopped

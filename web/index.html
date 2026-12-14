@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFBF0">
+<title>Animal Crossing Weather Player</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6C16 14 10 30 14 46c2 8 10 12 18 12s16-4 18-12C54 30 48 14 32 6z' fill='%235BB56A'/%3E%3Cpath d='M32 14v42' stroke='%233E9A52' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- =====================================================================
+     MARKUP
+     ===================================================================== -->
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C16 14 10 30 14 46c2 8 10 12 18 12s16-4 18-12C54 30 48 14 32 6z" fill="#5BB56A"/><path d="M32 16v40" stroke="#3E9A52" stroke-width="4" stroke-linecap="round"/></svg>
+      <div>Weather Player<small>Songs for every hour</small></div>
+    </div>
+    <button class="btn btn-ghost" id="locationBtn" type="button" title="Change location">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <span id="locationName">Set location</span>
+    </button>
+  </header>
+
+  <main class="layout">
+    <!-- Player -->
+    <section class="player card" aria-label="Player">
+      <div class="status-row">
+        <div>
+          <div class="clock-time" id="clockTime">--:--</div>
+          <div class="clock-date" id="clockDate"></div>
+        </div>
+        <button class="weather" id="weatherBtn" type="button" title="Weather (tap to change location)">
+          <span class="weather-icon" id="weatherIcon" aria-hidden="true"></span>
+          <span>
+            <div class="weather-temp" id="weatherTemp">--</div>
+            <div class="weather-desc" id="weatherDesc">Set your location</div>
+          </span>
+        </button>
+      </div>
+
+      <div class="art-wrap">
+        <img id="art" alt="Album art">
+        <canvas class="viz" id="viz" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="track-info">
+        <h1 class="track-title" id="trackTitle">Nothing playing yet</h1>
+        <div class="track-artist" id="trackArtist">Add some music to get started</div>
+        <div id="contextChip"></div>
+      </div>
+
+      <div class="progress">
+        <span id="timeCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Seek">
+        <span id="timeDur">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous"></button>
+        <button class="play-btn" id="playBtn" type="button" aria-label="Play"></button>
+        <button class="icon-btn" id="nextBtn" type="button" aria-label="Next"></button>
+      </div>
+
+      <div class="volume">
+        <button class="icon-btn" id="muteBtn" type="button" aria-label="Mute"></button>
+        <input type="range" id="volume" min="0" max="100" value="70" aria-label="Volume">
+      </div>
+
+      <div class="mode-row">
+        <div class="segmented" role="group" aria-label="Play mode">
+          <button type="button" data-mode="auto" aria-pressed="true">Hourly</button>
+          <button type="button" data-mode="playlist" aria-pressed="false">Playlist</button>
+        </div>
+        <div class="toggles">
+          <button class="icon-btn" id="shuffleBtn" type="button" aria-label="Shuffle" aria-pressed="false"></button>
+          <button class="icon-btn" id="repeatBtn" type="button" aria-label="Repeat" aria-pressed="false"></button>
+        </div>
+      </div>
+      <div class="mode-row" style="border-top:none;padding-top:0">
+        <span style="font-size:.8rem;font-weight:700;color:var(--muted)">Weather for music</span>
+        <div class="segmented small" role="group" aria-label="Weather for music" id="weatherOverride">
+          <button type="button" data-w="" aria-pressed="true">Live</button>
+          <button type="button" data-w="sunny" aria-pressed="false">Sunny</button>
+          <button type="button" data-w="rainy" aria-pressed="false">Rainy</button>
+          <button type="button" data-w="snowy" aria-pressed="false">Snowy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Library / playlist -->
+    <aside class="library card" aria-label="Music library">
+      <div class="library-head">
+        <h2>Music<span class="count" id="trackCount"></span></h2>
+        <div class="library-actions">
+          <button class="btn btn-ghost" id="clearBtn" type="button" hidden>Clear</button>
+          <button class="btn btn-primary" id="addBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add music
+          </button>
+        </div>
+      </div>
+      <div class="folder-status" id="folderStatus" hidden>
+        <span id="folderText">Music folder</span>
+        <button class="btn" id="rescanBtn" type="button" title="Look for new or removed songs in the music folder">Rescan</button>
+      </div>
+      <div class="empty" id="emptyState">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <h3>Drop your songs here</h3>
+        <p>MP3, WAV, OGG or FLAC. Name files like <code>3 PM (Rainy).mp3</code> or <code>17h snowy.flac</code> and they'll play at that hour and weather. Songs without a time play any time. You can also connect a music folder on your NAS (see the README).</p>
+        <button class="btn btn-primary" id="addBtn2" type="button">Choose files</button>
+      </div>
+      <ul class="list" id="list"></ul>
+    </aside>
+  </main>
+</div>
+
+<input type="file" id="fileInput" accept=".mp3,.wav,.ogg,.oga,.flac,audio/mpeg,audio/wav,audio/ogg,audio/flac" multiple hidden>
+<div class="drop-overlay" id="dropOverlay">Drop to add music</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="locDialog" aria-labelledby="locTitle">
+  <h3 id="locTitle">Where are you?</h3>
+  <p>We use your location only to look up the local weather on open-meteo.com.</p>
+  <button class="btn btn-primary" id="geoBtn" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    Use my current location
+  </button>
+  <form class="search-row" id="citySearch">
+    <input type="search" id="cityInput" placeholder="…or search a town or city" autocomplete="off" aria-label="City">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <ul class="results" id="cityResults"></ul>
+  <div class="dialog-foot">
+    <span id="locStatus" style="font-size:.85rem;color:var(--muted)"></span>
+    <button class="btn" type="button" id="locClose">Close</button>
+  </div>
+</dialog>
+
+<script src="vendor/howler.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
