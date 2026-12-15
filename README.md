@@ -134,4 +134,6 @@ API (all JSON):
 
 ## Licence
 
+This project is © 2026 Kevin Lin, released under the MIT licence (see [LICENSE](LICENSE)). It covers the code only, not any music you play with it.
+
 howler.js is © James Simpson / GoldFire Studios, MIT licence. Animal Crossing is a trademark of Nintendo. This is an unofficial fan-made player for music you supply.
