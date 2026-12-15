@@ -22,8 +22,8 @@ COPY --from=build /out/weather-player /weather-player
 COPY --from=build /out/music /music
 COPY --from=build /out/data /data
 
-ENV ADDR=:8080 MUSIC_DIR=/music DATA_DIR=/data
-EXPOSE 8080
+ENV ADDR=:4664 MUSIC_DIR=/music DATA_DIR=/data
+EXPOSE 4664
 VOLUME /data
 
 # Runs as root inside the container by default: NAS music folders are often

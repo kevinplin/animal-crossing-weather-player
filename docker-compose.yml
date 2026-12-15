@@ -5,7 +5,7 @@ services:
     pull_policy: build
     container_name: animal-crossing-weather-player
     ports:
-      - "4664:8080"
+      - "4664:4664"
     volumes:
       # Your music folder (left side) is shown to the app as /music (read-only).
       # ./music is a "music" folder next to this file. To use a folder elsewhere

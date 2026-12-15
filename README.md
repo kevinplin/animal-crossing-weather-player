@@ -41,7 +41,7 @@ The repo includes a `docker-compose.yml`. From the repo folder:
 docker compose up -d --build
 ```
 
-Then open http://localhost:4664. To change the port, edit the left number in `ports` (for example `"5000:8080"`).
+Then open http://localhost:4664. To change the port, edit the left number in `ports` (for example `"5000:4664"`).
 
 Without Compose:
 
@@ -50,7 +50,7 @@ docker build -t animal-crossing-weather-player .
 ```
 
 ```bash
-docker run -d --name animal-crossing-weather-player -p 4664:8080 -v "/path/to/music:/music:ro" -v "/path/to/data:/data" --restart unless-stopped animal-crossing-weather-player
+docker run -d --name animal-crossing-weather-player -p 4664:4664 -v "/path/to/music:/music:ro" -v "/path/to/data:/data" --restart unless-stopped animal-crossing-weather-player
 ```
 
 ### Music folder
@@ -83,7 +83,7 @@ Set these as `environment:` entries in `docker-compose.yml` (or as flags when ru
 | `MAX_UPLOAD_MB` | `1024` | Largest song that can be added through the page. |
 | `MAX_SONGS` | `3000` | Most songs read from the music folder. |
 | `LOG_LEVEL` | `info` | `debug` also logs every request. |
-| `ADDR` | `:8080` | Address the server listens on inside the container. |
+| `ADDR` | `:4664` | Address the server listens on inside the container. |
 | `MUSIC_DIR` / `DATA_DIR` | `/music` / `/data` | Folders inside the container. |
 
 ## Run without Docker
@@ -91,7 +91,7 @@ Set these as `environment:` entries in `docker-compose.yml` (or as flags when ru
 You need Go 1.22 or newer.
 
 ```bash
-go run . -music "/path/to/music" -data ./data -addr :4664
+go run . -music "/path/to/music" -data ./data
 ```
 
 Then open http://localhost:4664. Run `go test ./...` to run the tests. While working on the page, add `-web ./web` to serve it from disk, so changes show on reload without rebuilding.

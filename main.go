@@ -4,7 +4,7 @@
 //
 // Every setting can be given as a flag or an environment variable:
 //
-//	-addr      ADDR             listen address (default :8080)
+//	-addr      ADDR             listen address (default :4664)
 //	-music     MUSIC_DIR        read-only music folder (default /music)
 //	-data      DATA_DIR         where uploads and app data are kept (default /data)
 //	-rescan    RESCAN_INTERVAL  how often to look for new songs (default 30m, 0 = never)
@@ -71,7 +71,7 @@ func envDuration(key string, def time.Duration) time.Duration {
 }
 
 func main() {
-	addr := flag.String("addr", env("ADDR", ":8080"), "listen address")
+	addr := flag.String("addr", env("ADDR", ":4664"), "listen address")
 	musicDir := flag.String("music", env("MUSIC_DIR", "/music"), "read-only music folder (empty for none)")
 	dataDir := flag.String("data", env("DATA_DIR", "/data"), "folder for uploads and app data")
 	rescan := flag.Duration("rescan", envDuration("RESCAN_INTERVAL", 30*time.Minute), "how often to rescan the music folder (0 = never)")
