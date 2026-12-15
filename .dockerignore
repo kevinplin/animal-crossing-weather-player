@@ -1,4 +1,7 @@
 *
-!Dockerfile
-!index.html
-!nginx.conf
+!go.mod
+!main.go
+!internal/
+!internal/**
+!web/
+!web/**
